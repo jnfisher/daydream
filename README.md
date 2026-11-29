@@ -86,6 +86,7 @@ how it gets into the game, step by step, the ways the game allows:
 |---|---|---|
 | Worldgroup, The Major BBS | **At the next start**, with the game running | check, back up the update file, write it; MajorMUD merges it at its next start or nightly cleanup |
 | | **Now, with the game stopped** | check, wait while you stop the game, back up each file about to change, write only the changes (and the update file), and you start it again |
+| silvermere 1.0.5 and later | **Now, while it runs** (offered first, with an admin token) | check, have silvermere hold its saves (the players play on), back up the database (SQLite; on PostgreSQL silvermere's own backup when it has one), write the world, and have silvermere read it again, which ends the hold. Nobody is disconnected, and what play changed (items in play, kills, stock, gang shops) stays as the running game has it |
 | silvermere | **Now** | check, warn the players (a countdown you choose: now, 1, 5 or 15 minutes), shut down (silvermere saves every character), back up the database (SQLite), write the world, start it again and wait until it answers. Without an admin token: wait while you stop it, and you start it again |
 | MBBSEmu (its own `.db` files) | **Now, with the game stopped** | check, wait while you stop MBBSEmu, back up each `.db` file about to change, write only the changes into them (each onto the game's record as play left it, at its own place, and the update file whole), and you start it again |
 
@@ -99,10 +100,11 @@ wherever you go in Daydream, the top bar's button follows it, **Cancel** stops i
 waits for the game to stop, and **Call it off** stops silvermere's countdown (silvermere tells
 the players). Backups go in a `daydream-backup-<date>-<time>` folder beside the files. The
 server answers the same at `GET /api/publish` (the plan), `POST /api/publish`
-(`{"way": "update"}` or `"now"`, for silvermere with `"warn": {"in_secs": 300, "message":
+(`{"way": "update"}`, `"live"` or `"now"`, for silvermere with `"warn": {"in_secs": 300, "message":
 "..."}`), `GET /api/publish/job` and `POST /api/publish/cancel`.
 
-**silvermere's admin API** lets Daydream warn the players, stop silvermere and start it again.
+**silvermere's admin API** lets Daydream publish into silvermere while it runs (1.0.5 and
+later: `/v1/world-hold`), or warn the players, stop silvermere and start it again.
 Make a token where silvermere runs with `silvermere admin token new daydream --scopes
 read,write,admin`, add the `[[admin.tokens]]` block it prints to `silvermere.toml`, start
 silvermere again once (it reads its tokens when it starts), and paste the token on the
@@ -352,7 +354,22 @@ or a blank placeholder message players would read. **Compare** puts the record b
 three most like it (a weapon among its weapon type and a monster among its group, by their
 numbers; a room beside the rooms next to it), field by field under the card's headings, the
 values that differ in yellow; a click copies one across, and any record of the table can be
-added. Players keep today's editor for now.
+added.
+
+**Players** is the Library over users, gangs and bank books: the same list, cards, grid and
+undo. It opens on who plays the world: how many users, gangs and bank books, who is in the
+game now (on silvermere), the highest levels, the classes and races played, the gangs by size,
+who carries the most coin and who has no lives left. Users are listed by name, their BBS name
+beside it, and narrowed by level, gang or (when only a few are played) class. A user's card
+groups their character, stats (base and current), health and mana, skills, what they carry,
+wear and keep on their key ring, their spellbook and the spells on them, where they stand
+(the room by name, **On the map**, and their trail), coins, their gang (and whether they lead
+it) and their bank books; a gang's card lists who is in it, its leader crowned, and fixes a
+member count the users don't agree with. NMR's user tools are in a user's ⋯ menu: **Revive**,
+**Paste stats**, **Paste inventory**, **Paste spellbook**, **Import** and **Export** a
+character, and **Copy to another BBS name**. The pastes and the import fill the card, to be
+saved as any edit; Revive and Copy write at once, and Undo takes them back. An item's card
+already says who carries or wears it, under where it is in the world.
 
 **Story** lists the monsters that talk and the rooms players type in (an exit's words, the
 room's commands), found by name or number. One opens as a map of its story, with a link of its
