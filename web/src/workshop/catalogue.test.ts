@@ -39,7 +39,8 @@ test('a search keeps the groups in order and leaves out the ones with nothing fo
 test('Ctrl+K offers tools by name and old name, not the ones still to come', () => {
   assert.deepEqual(named('universal'), [toolById('bulk')!.tool]);
   assert.deepEqual(named(''), []);
-  assert.deepEqual(named('attack simulator'), []);
+  assert.deepEqual(named('attack simulator'), [toolById('fight')!.tool]);
+  assert.deepEqual(named('retrain all users'), []);
 });
 
 test('a tool links to its page, or to the place it lives in', () => {
