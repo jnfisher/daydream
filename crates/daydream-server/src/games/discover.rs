@@ -279,10 +279,20 @@ pub fn classify(dir: &Path, names: &[String], found_by: &str) -> Vec<Found> {
     }
     // the item file and another of the world's: one stray file is not a game
     let world = |s: &Vec<Table>| s.contains(&Table::Items) && s.len() >= 2;
-    let mbbsemu = names.iter().any(|n| {
+    // MBBSEmu's own files: beside the world, or (as MBBSEmu is set up, each module in a
+    // folder of its own under the emulator's) in the folder above it
+    let emu_file = |n: &str| {
         let l = n.to_ascii_lowercase();
         l.starts_with("mbbsemu") || l == "appsettings.json"
-    });
+    };
+    let mbbsemu = names.iter().any(|n| emu_file(n))
+        || dir.parent().is_some_and(|up| {
+            std::fs::read_dir(up).is_ok_and(|entries| {
+                entries
+                    .flatten()
+                    .any(|e| emu_file(&e.file_name().to_string_lossy()))
+            })
+        });
     let worldgroup = has("WGSERVER.EXE");
     let worldgroup3 = names
         .iter()
@@ -498,6 +508,23 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// MBBSEmu as it is set up: its settings in its own folder, MajorMUD's files in the
+    /// module's folder under it.
+    #[test]
+    fn a_module_folder_under_mbbsemu_is_mbbsemus() {
+        let tmp = tempfile::tempdir().unwrap();
+        let module = tmp.path().join("WCCMMUD");
+        std::fs::create_dir_all(&module).unwrap();
+        std::fs::write(tmp.path().join("appsettings.json"), "{}").unwrap();
+        let f = classify(
+            &module,
+            &names(&["WCCITEMS.DAT", "WCCITEMS.db", "WCCKNMSR.db"]),
+            "/",
+        );
+        assert_eq!(f[0].label, "WCCMMUD (MBBSEmu, .db files)");
+        assert!(f[0].live);
     }
 
     #[test]

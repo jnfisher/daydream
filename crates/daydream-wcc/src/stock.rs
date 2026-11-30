@@ -33,6 +33,31 @@ pub const SIZE: u64 = 6_673_244;
 /// Overrides [`URL`] (a mirror, or a local server in tests). The sha256 is still checked.
 pub const URL_ENV: &str = "DAYDREAM_STOCK_URL";
 
+/// A copy of the package already on this machine (fetched with a browser where the download
+/// is blocked), used in place of downloading it. The sha256 is still checked.
+pub const ZIP_ENV: &str = "DAYDREAM_STOCK_ZIP";
+
+/// A copy of the package on this machine, checked: [`ZIP_ENV`] when set, else
+/// `~/Downloads/FILE_NAME`. `None` when there is none, or it is not the package.
+pub fn local_copy() -> Option<Vec<u8>> {
+    let set = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let candidates = [
+        set(ZIP_ENV),
+        set("HOME")
+            .or_else(|| set("USERPROFILE"))
+            .map(|h| h.join("Downloads").join(FILE_NAME)),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .filter_map(|p| std::fs::read(p).ok())
+        .find(|bytes| verify(bytes))
+}
+
 /// The URL to fetch from: [`URL_ENV`] when set, else [`URL`].
 pub fn url() -> String {
     std::env::var(URL_ENV)
@@ -81,7 +106,7 @@ pub enum FetchError {
 fn by_hand(dest: &Path) -> String {
     format!(
         "To fetch it by hand: download {URL} ({SIZE} bytes, sha256 {SHA256}) and save it as {}, \
-         or pass it to `daydream convert --stock-zip FILE.zip`.",
+         or name it in {ZIP_ENV}, or pass it to `daydream convert --stock-zip FILE.zip`.",
         dest.display()
     )
 }
@@ -116,10 +141,13 @@ pub enum Origin {
     Downloaded,
     /// Downloaded: the cached copy did not match and was removed.
     Replaced,
+    /// Copied from [`local_copy`].
+    Local,
 }
 
-/// The package in `dir` (`dir/FILE_NAME`), checked; downloaded first when it is missing or
-/// does not match, or always when `refresh` is set. Returns the path and where it came from.
+/// The package in `dir` (`dir/FILE_NAME`), checked; copied from [`local_copy`] or downloaded
+/// first when it is missing or does not match, or always when `refresh` is set. Returns the
+/// path and where it came from.
 pub fn cached(dir: &Path, refresh: bool) -> Result<(PathBuf, Origin), FetchError> {
     std::fs::create_dir_all(dir).map_err(io(dir))?;
     let lock_path = dir.join(".lock");
@@ -139,6 +167,12 @@ pub fn cached(dir: &Path, refresh: bool) -> Result<(PathBuf, Origin), FetchError
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Origin::Downloaded,
         Err(e) => return Err(io(&path)(e)),
     };
+    if let Some(bytes) = local_copy() {
+        let tmp = path.with_file_name(format!(".{FILE_NAME}.{}.part", std::process::id()));
+        std::fs::write(&tmp, &bytes).map_err(io(&tmp))?;
+        std::fs::rename(&tmp, &path).map_err(io(&path))?;
+        return Ok((path, Origin::Local));
+    }
     download(&url(), &path)?;
     Ok((path, origin))
 }
