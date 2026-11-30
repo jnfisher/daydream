@@ -802,9 +802,12 @@ fn plan(s: &AppState) -> Result<Plan, ApiError> {
             "steps": steps(&engine, way, update, live.as_ref()),
         }));
     }
+    // the first ready way; with none ready (nothing to publish yet), the first this game could
+    // take, so the page leads with the way a publish will go (silvermere's live one)
     let way = ways
         .iter()
         .find(|w| w["ready"] == true)
+        .or(ways.iter().find(|w| w["why"].is_null()))
         .or(ways.last())
         .map(|w| w["id"].clone());
     let label = cur.game.as_ref().map(|g| g.label.clone());
