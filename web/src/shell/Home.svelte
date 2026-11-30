@@ -30,7 +30,9 @@
 
   const sentence = $derived.by(() => {
     if (!c) return 'Pick a world to start: Daydream finds the games on this computer.';
-    const bits = [`You are working on ${name}, ${c.kind ? WHAT[c.kind] : 'a realm folder'}.`];
+    // a realm folder Daydream made is edited where it is: no game runs on it (Worlds says so too)
+    const realmFolder = !c.kind || (c.kind === 'db' && !c.live && !c.copy);
+    const bits = [`You are working on ${name}, ${realmFolder ? 'a realm folder' : WHAT[c.kind!]}.`];
     if (app.running === true) bits.push(`The game is running${app.runningBy ? ` (${app.runningBy})` : ''}${c.kind === 'db' ? '' : ', so stop it before you publish'}.`);
     else if (app.running === false) bits.push('The game is stopped.');
     bits.push(changes.length ? `You have ${changes.length} change${changes.length === 1 ? '' : 's'} waiting to publish.` : 'Nothing is waiting to publish.');

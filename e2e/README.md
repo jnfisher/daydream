@@ -61,6 +61,11 @@ The fixtures (`harness/fixtures.ts`):
   (the list: `find`, `row`, `chip`, `create`), `record(table, key)` (the card: `field`, `set`,
   `value`, `view`, `save`, `discard`, `copy`, `delete`), `changes` (the tray: `expectCount`,
   `open`, `rows`, `undo`, `redo`, `takeBack`), `toast(text)`, `undoKey`/`redoKey`.
+- `harness/games.ts`: game folders for the picker to find, put in `prepare` (`putWorldgroup`,
+  `putMbbsemu`, `putSilvermere`; their files are made once from the stock world into `e2e/.cache`),
+  `FakeGame` (a stand-in game process running in a folder), and the `Worlds` page and `WorldPill`.
+- `harness/places.ts`: Home, the search palette, the inspector, Compare, a card's problems, Story,
+  the Combat lab and the theme menu.
 - `page` fails the test on an uncaught error in the page; `test.use({ failOnPageError: false })`
   turns that off.
 
