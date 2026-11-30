@@ -222,6 +222,8 @@ pub(crate) async fn row(
             }
             return Err(not_found(format!("{} {}", t.name, q.key)));
         };
+        // the row's own key, as the record has it: `thieves` for a gang asked for as `THIEVES`
+        let key = key_of_row(&rows, row, &index_columns(t));
         let published = match rows::published(&realm, t, &key)? {
             Published::Same => Value::Null,
             Published::Added => json!({ "added": true }),

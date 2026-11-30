@@ -14,6 +14,8 @@ VB = {1: "Byte", 2: "Integer", 4: "Long"}
 
 
 def num(name, member, size, at=0, unsigned=False):
+    """A number. `unsigned` for a 32-bit member the game keeps unsigned (experience, coins,
+    a bank balance): read as a Double, so a value past 2147483647 is not shown negative."""
     if unsigned:
         return (name, "Double", f"Source::Unsigned(&[p({member!r}, {at}, {size})])")
     return (name, "Long", f"Source::Element {{ vb: Vb::{VB[size]}, pieces: &[p({member!r}, {at}, {size})] }}")
@@ -81,11 +83,11 @@ USERS += [
     num("Disarm", "disarm", 2),
     num("Picklocks", "picklocks", 2),
     num("Tracking", "tracking", 2),
-    num("Runic", "runic", 4),
-    num("Platinum", "platinum", 4),
-    num("Gold", "gold", 4),
-    num("Silver", "silver", 4),
-    num("Copper", "copper", 4),
+    num("Runic", "runic", 4, unsigned=True),
+    num("Platinum", "platinum", 4, unsigned=True),
+    num("Gold", "gold", 4, unsigned=True),
+    num("Silver", "silver", 4, unsigned=True),
+    num("Copper", "copper", 4, unsigned=True),
     num("Weapon", "weapon", 4),
     num("Evil Points", "evil", 2),
     num("Broadcast Channel", "bchannel", 2),
@@ -104,8 +106,8 @@ USERS += family("Ability", [("", "abils", 2), (" Value", "abilvals", 2)], 30)
 BANKS = [
     text("BBS Name", "userid", 30),
     num("Shop #", "bank", 4),
-    num("Amount", "balance", 4),
-    num("Loan", "loan", 4),
+    num("Amount", "balance", 4, unsigned=True),
+    num("Loan", "loan", 4, unsigned=True),
 ]
 
 GANGS = [
@@ -150,3 +152,6 @@ for name, kind, (idx, cols), columns in TABLES:
     print("        ],")
     print("    },")
 print("];")
+print()
+print("#[cfg(test)]")
+print("mod tests;")
