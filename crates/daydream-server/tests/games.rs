@@ -811,6 +811,165 @@ async fn a_silvermere_database_opens_into_a_working_copy() {
     }
 }
 
+/// The world of the DOS realm `src` in a Worldgroup 3 realm at `dest`: each record laid out
+/// in the aligned layout (no Btrieve keys; only an export reads it).
+fn worldgroup_copy(src: &Path, dest: &Path) {
+    use daydream_types::records::LayoutSet::{Dos, Worldgroup};
+    use daydream_wcc::decode::*;
+    use daydream_wcc::tables::{FILES, Table, WORLDGROUP_FILES};
+    fn relaid<R: Record>(raw: &[u8]) -> Vec<u8> {
+        R::decode_as(raw, Dos).unwrap().encode_as(Worldgroup)
+    }
+    std::fs::create_dir_all(dest).unwrap();
+    let text_at = |set| TextblkRecord::layout(set).field("text").unwrap().offset;
+    for table in [
+        Table::Rooms,
+        Table::Items,
+        Table::Monsters,
+        Table::Spells,
+        Table::Classes,
+        Table::Races,
+        Table::Shops,
+        Table::Messages,
+        Table::TextBlocks,
+        Table::Actions,
+    ] {
+        let (from, to) = if table == Table::Rooms {
+            ("WCCMP001", "WCCMP002")
+        } else {
+            let stem = |files: &[daydream_wcc::tables::WccFile]| {
+                files.iter().find(|f| f.table == table).unwrap().stem
+            };
+            (stem(FILES), stem(WORLDGROUP_FILES))
+        };
+        let records = WbtrvDb::open_read_only(&src.join(format!("{from}.db")))
+            .unwrap()
+            .records()
+            .unwrap();
+        let variable = table == Table::TextBlocks;
+        let len = match table {
+            Table::Rooms => RoomRecord::layout(Worldgroup).len,
+            Table::Items => ItemRecord::layout(Worldgroup).len,
+            Table::Monsters => MonsterRecord::layout(Worldgroup).len,
+            Table::Spells => SpellRecord::layout(Worldgroup).len,
+            Table::Classes => ClassRecord::layout(Worldgroup).len,
+            Table::Races => RaceRecord::layout(Worldgroup).len,
+            Table::Shops => ShopRecord::layout(Worldgroup).len,
+            Table::Messages => MudmsgRecord::layout(Worldgroup).len,
+            Table::TextBlocks => text_at(Worldgroup),
+            _ => ActionRecord::layout(Worldgroup).len,
+        };
+        let meta = daydream_store::Metadata {
+            record_length: len,
+            physical_record_length: len,
+            page_length: 4096,
+            variable_length_records: variable,
+            version: 4,
+        };
+        let mut db = WbtrvDb::create(&dest.join(format!("{to}.db")), meta, Vec::new()).unwrap();
+        for (_, raw) in records {
+            let out = match table {
+                Table::Rooms => relaid::<RoomRecord>(&raw),
+                Table::Items => relaid::<ItemRecord>(&raw),
+                Table::Monsters => relaid::<MonsterRecord>(&raw),
+                Table::Spells => relaid::<SpellRecord>(&raw),
+                Table::Classes => relaid::<ClassRecord>(&raw),
+                Table::Races => relaid::<RaceRecord>(&raw),
+                Table::Shops => relaid::<ShopRecord>(&raw),
+                Table::Messages => relaid::<MudmsgRecord>(&raw),
+                Table::TextBlocks => {
+                    let mut out = decode_textblk_as(&raw, Dos).unwrap().encode_as(Worldgroup);
+                    out.truncate(text_at(Worldgroup));
+                    out.extend_from_slice(&raw[text_at(Dos)..]);
+                    out
+                }
+                _ => relaid::<ActionRecord>(&raw),
+            };
+            db.insert(&out).unwrap();
+        }
+    }
+}
+
+/// A silvermere database exported from a Worldgroup 3 realm opens too: its working copy is
+/// laid out from the (DOS) stock, and the Worldgroup bytes kept beside silvermere's rows are
+/// laid out again to match. Needs the stock world (CI keeps it).
+#[tokio::test]
+async fn a_silvermere_database_from_a_worldgroup_realm_opens() {
+    let vir = daydream_wcc::stock_files::vir_dir(None).unwrap_or_else(|e| {
+        panic!("the test needs the stock distribution and could not get it: {e}")
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    daydream_store::realm::convert_dir(&vir, &src).unwrap();
+    let wg = tmp.path().join("wg");
+    worldgroup_copy(&src, &wg);
+    let install = tmp.path().join("games").join("silvermere");
+    std::fs::create_dir_all(install.join("data")).unwrap();
+    std::fs::write(
+        install.join("silvermere.toml"),
+        "[database]\nurl = \"\"   # the default\n",
+    )
+    .unwrap();
+    let url = daydream_silvermere::database_url(
+        &install.join("data/silvermere.db").display().to_string(),
+    );
+    let realm = daydream_store::Realm::open(&wg).unwrap();
+    assert_eq!(
+        daydream_silvermere::layout_of_realm(&realm),
+        daydream_types::records::LayoutSet::Worldgroup
+    );
+    daydream_silvermere::export(&realm, &url, &daydream_silvermere::ExportOptions::default())
+        .await
+        .unwrap();
+
+    let app = daydream_server::router_with(
+        None,
+        Options {
+            games: Config {
+                workspace: Some(tmp.path().join("workspace")),
+                search: vec![tmp.path().join("games")],
+                default_search: false,
+                allow_any_source: false,
+                ..Config::default()
+            },
+            ..Options::default()
+        },
+    );
+    let (_, list) = call(&app, "GET", "/api/games", None, None).await;
+    let id = game(&list, "silvermere")["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/games/open",
+        Some(json!({"id": id})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // every world record as the DOS realm it was laid out from has it
+    let copy = PathBuf::from(body["current"]["realm_dir"].as_str().unwrap());
+    for stem in [
+        "WCCMP001", "WCCITEMS", "WCCKNMSR", "WCCSPELS", "WCCCLASS", "WCCRACE", "WCCSHOPS",
+        "WCCMSG", "WCCTEXT", "WCCACTS",
+    ] {
+        let sorted = |dir: &Path| {
+            let mut v: Vec<Vec<u8>> = WbtrvDb::open_read_only(&dir.join(format!("{stem}.db")))
+                .unwrap()
+                .records()
+                .unwrap()
+                .into_iter()
+                .map(|(_, b)| b)
+                .collect();
+            v.sort();
+            v
+        };
+        assert!(sorted(&copy) == sorted(&src), "{stem} differs");
+    }
+}
+
 /// The silvermere release to run, when given (`SILVERMERE_BIN`).
 fn silvermere_bin() -> Option<PathBuf> {
     std::env::var_os("SILVERMERE_BIN")
