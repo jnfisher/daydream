@@ -107,7 +107,7 @@ pub fn write_db(
                 let layout = f.table.map(|t| layout_of(t, set));
                 let what = |r: &[u8]| dat::describe(f.table, set, r, &first_key(keys, r));
                 skipped = taken(keys, &views, &mut changes, &what);
-                let merged = dat::merge_onto(&views, &changes, ident(keys), layout, what);
+                let merged = dat::merge_onto(&views, &changes, ident(keys, &views), layout, what);
                 skipped.extend(merged.skipped);
                 let (mut put, mut delete, mut add) = (Vec::new(), Vec::new(), Vec::new());
                 for (i, record) in merged.records.into_iter().enumerate() {
@@ -269,17 +269,27 @@ fn taken(
     skipped
 }
 
-/// How a record is found among the game's: by its first unique key's values as wbtrv32 stores
-/// them (collated, so as its index tells keys apart), else by all its bytes.
-fn ident(keys: &[Key]) -> impl Fn(&[u8]) -> Ident + '_ {
+/// How a record is found among the game's (`live`): by its first unique key's values as
+/// wbtrv32 stores them (collated, so as its index tells keys apart); in a file with no unique
+/// key (WCCBANKS: a user and a bank), by its first key's values where the game holds them
+/// once, so a member play changed meanwhile (a balance) does not lose an edit; else by all its
+/// bytes.
+fn ident<'a>(keys: &'a [Key], live: &[&[u8]]) -> impl Fn(&[u8]) -> Ident + 'a {
     let unique = keys.iter().find(|k| k.is_unique());
+    let shared = keys.first().filter(|_| unique.is_none());
+    let value = |k: Option<&Key>, r: &[u8]| {
+        k.and_then(|k| k.values(r).ok())
+            .filter(|v| !v.iter().all(|v| matches!(v, KeyValue::Null)))
+            .map(|v| encode(&v))
+    };
+    let once = dat::held_once(live.iter().map(|r| value(shared, r)));
     move |r: &[u8]| {
-        let values = unique
-            .and_then(|k| k.values(r).ok())
-            .filter(|v| !v.iter().all(|v| matches!(v, KeyValue::Null)));
-        match values {
-            Some(v) => Ident::Key(encode(&v)),
-            None => Ident::Bytes(r.to_vec()),
+        if let Some(v) = value(unique, r) {
+            return Ident::Key(v);
+        }
+        match value(shared, r) {
+            Some(v) if once.contains(&v) => Ident::Key(v),
+            _ => Ident::Bytes(r.to_vec()),
         }
     }
 }

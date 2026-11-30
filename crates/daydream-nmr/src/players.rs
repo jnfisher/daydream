@@ -64,11 +64,11 @@ pub static TABLES: &[NmrTable] = &[
             Column { name: "Disarm", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Integer, pieces: &[p("disarm", 0, 2)] } },
             Column { name: "Picklocks", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Integer, pieces: &[p("picklocks", 0, 2)] } },
             Column { name: "Tracking", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Integer, pieces: &[p("tracking", 0, 2)] } },
-            Column { name: "Runic", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("runic", 0, 4)] } },
-            Column { name: "Platinum", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("platinum", 0, 4)] } },
-            Column { name: "Gold", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("gold", 0, 4)] } },
-            Column { name: "Silver", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("silver", 0, 4)] } },
-            Column { name: "Copper", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("copper", 0, 4)] } },
+            Column { name: "Runic", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("runic", 0, 4)]) },
+            Column { name: "Platinum", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("platinum", 0, 4)]) },
+            Column { name: "Gold", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("gold", 0, 4)]) },
+            Column { name: "Silver", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("silver", 0, 4)]) },
+            Column { name: "Copper", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("copper", 0, 4)]) },
             Column { name: "Weapon", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("weapon", 0, 4)] } },
             Column { name: "Evil Points", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Integer, pieces: &[p("evil", 0, 2)] } },
             Column { name: "Broadcast Channel", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Integer, pieces: &[p("bchannel", 0, 2)] } },
@@ -654,8 +654,8 @@ pub static TABLES: &[NmrTable] = &[
         columns: &[
             Column { name: "BBS Name", ty: ColumnType::Text(30), optional: false, source: Source::Element { vb: Vb::Text, pieces: &[p("userid", 0, 30)] } },
             Column { name: "Shop #", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("bank", 0, 4)] } },
-            Column { name: "Amount", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("balance", 0, 4)] } },
-            Column { name: "Loan", ty: ColumnType::Long, optional: false, source: Source::Element { vb: Vb::Long, pieces: &[p("loan", 0, 4)] } },
+            Column { name: "Amount", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("balance", 0, 4)]) },
+            Column { name: "Loan", ty: ColumnType::Double, optional: false, source: Source::Unsigned(&[p("loan", 0, 4)]) },
         ],
     },
     NmrTable {
@@ -674,3 +674,6 @@ pub static TABLES: &[NmrTable] = &[
         ],
     },
 ];
+
+#[cfg(test)]
+mod tests;

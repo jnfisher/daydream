@@ -98,7 +98,14 @@ pub fn label(
         Some(kind) => crate::update::describe(kind, set, data),
         None => match (table, &name) {
             (Table::Users, Some(n)) => format!("player {n}"),
-            (Table::BankBooks, Some(n)) => format!("bank book of {n}"),
+            (Table::BankBooks, Some(n)) => match layout.field("bank") {
+                // a user has a book at each bank
+                Some(f) if data.len() >= f.offset + 4 => {
+                    let bank = i32::from_le_bytes(data[f.offset..f.offset + 4].try_into().unwrap());
+                    format!("bank book of {n} at bank {bank}")
+                }
+                _ => format!("bank book of {n}"),
+            },
             (Table::Gangs, Some(n)) => format!("gang {n}"),
             _ => format!("{} record {id}", table.slug()),
         },

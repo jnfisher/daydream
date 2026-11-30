@@ -277,6 +277,13 @@ pub(crate) fn describe(table: Option<Table>, set: LayoutSet, record: &[u8], key:
     if let Some(kind) = table.and_then(crate::update::Kind::of) {
         return crate::update::describe(kind, set, record);
     }
+    // a player, a gang, a bank book: as the changes name it
+    if let Some(t) = table {
+        let (what, name) = crate::changes::label(Some(t), set, 0, record);
+        if name.is_some() {
+            return what;
+        }
+    }
     let text: String = key
         .iter()
         .take_while(|&&b| b != 0)
@@ -289,8 +296,23 @@ pub(crate) fn describe(table: Option<Table>, set: LayoutSet, record: &[u8], key:
     format!("record {hex}")
 }
 
-/// How a record is found in the game's file: by its value of the file's first unique key,
-/// else (a file with no unique key, a record whose key is null) by all its bytes.
+/// The values that occur once among `values` (`None`s left out).
+pub(crate) fn held_once(
+    values: impl Iterator<Item = Option<Vec<u8>>>,
+) -> std::collections::HashSet<Vec<u8>> {
+    let mut n: HashMap<Vec<u8>, usize> = HashMap::new();
+    for v in values.flatten() {
+        *n.entry(v).or_default() += 1;
+    }
+    n.into_iter()
+        .filter(|(_, c)| *c == 1)
+        .map(|(v, _)| v)
+        .collect()
+}
+
+/// How a record is found in the game's file: by its value of the file's first unique key;
+/// in a file with none, by its value of the first key where the game holds that value once;
+/// else (a record whose key is null, a value the game holds twice) by all its bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Ident {
     Key(Vec<u8>),
@@ -550,11 +572,23 @@ fn write(
             } else {
                 let layout = f.table.map(|t| layout_of(t, set));
                 let unique = file.keys.iter().find(|k| !k.allows_duplicates());
-                let ident =
-                    |r: &[u8]| match unique.filter(|k| !k.is_null(r)).and_then(|k| k.identity(r)) {
-                        Some(v) => Ident::Key(v),
-                        None => Ident::Bytes(r.to_vec()),
-                    };
+                // a file whose keys all allow duplicates (WCCBANKS: a user and a bank) is
+                // matched by its first key where the game holds that value once, so a member
+                // play changed meanwhile (a balance) does not lose the edit
+                let shared = file.keys.first().filter(|_| unique.is_none());
+                let once =
+                    held_once(old.iter().map(|(_, r)| {
+                        shared.filter(|k| !k.is_null(r)).and_then(|k| k.identity(r))
+                    }));
+                let ident = |r: &[u8]| {
+                    if let Some(v) = unique.filter(|k| !k.is_null(r)).and_then(|k| k.identity(r)) {
+                        return Ident::Key(v);
+                    }
+                    match shared.filter(|k| !k.is_null(r)).and_then(|k| k.identity(r)) {
+                        Some(v) if once.contains(&v) => Ident::Key(v),
+                        _ => Ident::Bytes(r.to_vec()),
+                    }
+                };
                 let what = |r: &[u8]| {
                     let key = file.keys.first().and_then(|k| k.extract(r));
                     describe(f.table, set, r, &key.unwrap_or_default())

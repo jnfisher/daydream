@@ -90,6 +90,28 @@ pub fn index_columns(t: &NmrTable) -> Vec<&'static str> {
         .unwrap_or_default()
 }
 
+/// The name of a family of numbered columns: `Desc 0` to `Desc 6` are `Desc`, and `Item 0
+/// Uses` to `Item 99 Uses` are `Item Uses`, the number taken out wherever it stands.
+fn family_label(columns: &[&str]) -> String {
+    let unnumbered = |c: &str| {
+        c.split(' ')
+            .filter(|w| {
+                !w.trim_start_matches('#')
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let first = unnumbered(columns[0]);
+    if !first.is_empty() && columns.iter().all(|c| unnumbered(c) == first) {
+        return first;
+    }
+    columns[0]
+        .trim_end_matches(|ch: char| ch.is_ascii_digit() || ch == ' ' || ch == '#')
+        .to_string()
+}
+
 /// The columns a record's members are, as the editors label them: `maxdmg` is `Max Hit`.
 /// A member that is several numbered columns (`desc`: `Desc 0` to `Desc 6`) is their name
 /// without the number. A member no column shows is left out; each label comes once.
@@ -110,9 +132,7 @@ pub fn member_labels(t: &NmrTable, members: &[&str]) -> Vec<String> {
         let label = match cols.as_slice() {
             [] => continue,
             [one] => (*one).to_string(),
-            many => many[0]
-                .trim_end_matches(|ch: char| ch.is_ascii_digit() || ch == ' ' || ch == '#')
-                .to_string(),
+            many => family_label(many),
         };
         if !labels.contains(&label) {
             labels.push(label);
@@ -435,10 +455,57 @@ pub fn write_row(
     };
     let reports = crate::import(realm, &data, &opts).map_err(other)?;
     let report = reports.into_iter().next().unwrap_or_default();
+    if let Some(clash) = report
+        .errors
+        .iter()
+        .find_map(|e| clash(realm, layout, t, e))
+    {
+        return Err(clash);
+    }
     if !report.errors.is_empty() {
         return Err(RowError::Invalid(report.errors.join("; ")));
     }
     Ok(report)
+}
+
+/// A write the file refused because another record holds the same value of one of its
+/// unique keys besides the table's own (a user's first and last name, in `WCCUSERS`), said
+/// in the editors' terms: the store's words name only its key column.
+fn clash(realm: &Realm, layout: LayoutSet, t: &NmrTable, error: &str) -> Option<RowError> {
+    let n: u16 = error
+        .split("UNIQUE constraint failed: data_t.key_")
+        .nth(1)?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .ok()?;
+    let table = t.table?;
+    let file = realm.files_of(table).next()?;
+    let db = WbtrvDb::open_read_only(&file.path).ok()?;
+    let key = db.keys().iter().find(|k| k.number() == n)?;
+    let l = schema::layout_of(table, layout);
+    let members: Vec<&str> = l
+        .fields
+        .iter()
+        .filter(|f| {
+            key.segments.iter().any(|s| {
+                let (start, end) = (usize::from(s.offset), usize::from(s.offset + s.length));
+                f.offset < end && start < f.offset + f.size
+            })
+        })
+        .map(|f| f.name)
+        .collect();
+    let labels = member_labels(t, &members);
+    let what = if labels.is_empty() {
+        format!("key {n}")
+    } else {
+        labels.join(" and ")
+    };
+    Some(RowError::Conflict(format!(
+        "another {} row already has this {what}, which must be its own",
+        t.name
+    )))
 }
 
 /// `values` (`{column: value}`, any case) over `row`.
@@ -863,6 +930,11 @@ mod tests {
         assert_eq!(
             member_labels(table("Rooms"), &["desc", "name", "desc"]),
             ["Desc", "Name"]
+        );
+        // its number in the middle is taken out too
+        assert_eq!(
+            member_labels(table("Rooms"), &["hidcounts"]),
+            ["Hidden Item QTY"]
         );
     }
 
