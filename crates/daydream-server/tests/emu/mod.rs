@@ -370,10 +370,21 @@ impl Telnet {
                 i += 1;
                 continue;
             }
+            // the realm writes a direction's random capital and takes it back: `nJ\borth`
+            if b == 0x08 {
+                out.pop();
+                i += 1;
+                continue;
+            }
             out.push(if b.is_ascii() { b as char } else { '?' });
             i += 1;
         }
         out
+    }
+
+    /// Sends `keys` as they are (no Enter).
+    pub fn keys(&mut self, keys: &str) {
+        self.stream.write_all(keys.as_bytes()).unwrap();
     }
 
     pub fn send(&mut self, line: &str) {
@@ -454,6 +465,11 @@ pub fn step<'a>(job: &'a Value, id: &str) -> &'a Value {
 /// nothing until then; the sysop stops it (Ctrl-C); Daydream writes and leaves the start to
 /// the sysop.
 pub async fn publish_round(app: &axum::Router, emu: Emu) {
+    publish_round_with(app, emu, "WCCRACE").await;
+}
+
+/// [`publish_round`], for edits to the file `stem` (its write is logged).
+pub async fn publish_round_with(app: &axum::Router, emu: Emu, stem: &str) {
     let (status, plan) = call(app, "GET", "/api/publish", None).await;
     assert_eq!(status, StatusCode::OK, "{plan}");
     assert_eq!(plan["engine"], "mbbsemu", "{plan}");
@@ -502,7 +518,7 @@ pub async fn publish_round(app: &axum::Router, emu: Emu) {
     let job = job_when(app, Duration::from_secs(60), |_| false).await;
     assert_eq!(job["state"], "done", "{job}");
     assert!(
-        step(&job, "write")["log"].to_string().contains("WCCRACE"),
+        step(&job, "write")["log"].to_string().contains(stem),
         "{job}"
     );
     assert_eq!(step(&job, "start")["state"], "yours", "{job}");
