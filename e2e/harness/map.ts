@@ -164,7 +164,10 @@ export class WorldMap {
   async click(n: number, opts: { modifiers?: ('Shift' | 'Alt' | 'Control')[] } = {}) {
     const p = await this.roomAt(n);
     if (!p) throw new Error(`room ${n} is not drawn`);
-    await this.page.mouse.click(p.x, p.y, opts);
+    // mouse.click ignores modifier keys: hold them down around the click
+    for (const k of opts.modifiers ?? []) await this.page.keyboard.down(k);
+    await this.page.mouse.click(p.x, p.y);
+    for (const k of opts.modifiers ?? []) await this.page.keyboard.up(k);
   }
 
   /** A press, a move in steps through `points`, and a release. */
