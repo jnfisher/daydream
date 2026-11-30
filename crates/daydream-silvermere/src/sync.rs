@@ -68,6 +68,15 @@ pub(crate) trait Kind {
     fn blank(set: LayoutSet) -> Vec<u8> {
         vec![0; Self::Rec::layout(set).len]
     }
+    /// A stored record in `from`'s layout laid out in `to`'s: every member moved to its
+    /// place there, and the bytes no member covers (alignment padding) zero.
+    fn relayout(
+        raw: &[u8],
+        from: LayoutSet,
+        to: LayoutSet,
+    ) -> std::result::Result<Vec<u8>, DecodeError> {
+        Ok(Self::decode(raw, from)?.encode_as(to))
+    }
     /// `base` with `new` applied where it differs from `old`.
     fn rebuild(
         base: &[u8],
@@ -291,6 +300,17 @@ impl Kind for TextBlocks {
         // the fixed part and an empty text's NUL
         vec![0; text_offset(set) + 1]
     }
+    fn relayout(
+        raw: &[u8],
+        from: LayoutSet,
+        to: LayoutSet,
+    ) -> std::result::Result<Vec<u8>, DecodeError> {
+        // the fixed part moved, then the stored text and whatever follows it, as they were
+        let mut out = Self::decode(raw, from)?.encode_as(to);
+        out.truncate(text_offset(to));
+        out.extend_from_slice(&raw[text_offset(from).min(raw.len())..]);
+        Ok(out)
+    }
     fn rebuild(
         base: &[u8],
         new: &TextBlock,
@@ -497,7 +517,7 @@ pub(crate) async fn export_table<K: Kind>(
     } else {
         Vec::new()
     };
-    raw::replace(db, K::NAME, &records).await?;
+    raw::replace(db, K::NAME, ctx.set, &records).await?;
     Ok(report)
 }
 
@@ -544,6 +564,15 @@ pub(crate) async fn import_table<K: Kind>(
     }
     let theirs = K::all(db).await?;
     let mut kept = raw::load(db, K::NAME).await?;
+    // bytes kept from a realm of the other layout (a Worldgroup 3 realm's, read back into a
+    // working copy built from the DOS stock) are laid out in this realm's first
+    let from = kept_set::<K>(db, &kept, ctx).await?;
+    if from != ctx.set {
+        for (key, b) in kept.iter_mut() {
+            *b = K::relayout(b, from, ctx.set)
+                .map_err(|e| Error::Record(format!("{} {key}: {e}", K::NAME)))?;
+        }
+    }
 
     // each row's base: the bytes it was exported from, else the realm's record, else blank
     let mut bases: Vec<Option<Vec<u8>>> = Vec::with_capacity(theirs.len());
@@ -637,6 +666,32 @@ pub(crate) async fn import_table<K: Kind>(
         }
     }
     Ok(report)
+}
+
+/// The layout set of `K`'s kept bytes: as the export said, else (an export from before it
+/// said) the set whose room record length the kept rooms have, else this realm's.
+async fn kept_set<K: Kind>(
+    db: &Db,
+    kept: &HashMap<String, Vec<u8>>,
+    ctx: &Ctx,
+) -> Result<LayoutSet> {
+    if kept.is_empty() {
+        return Ok(ctx.set);
+    }
+    if let Some(set) = raw::layout(db, K::NAME).await? {
+        return Ok(set);
+    }
+    // an export writes every table from one realm, so the rooms say for every kind
+    let rooms = raw::load(db, Rooms::NAME).await?;
+    let other = match ctx.set {
+        LayoutSet::Dos => LayoutSet::Worldgroup,
+        LayoutSet::Worldgroup => LayoutSet::Dos,
+    };
+    let other_len = RoomRecord::layout(other).len;
+    if !rooms.is_empty() && rooms.values().all(|b| b.len() == other_len) {
+        return Ok(other);
+    }
+    Ok(ctx.set)
 }
 
 /// The realm file a new record goes into: for rooms, the file that holds others of its map;

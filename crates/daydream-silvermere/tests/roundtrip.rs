@@ -7,7 +7,9 @@ use daydream_silvermere::{
 use daydream_store::{Realm, WbtrvDb};
 use daydream_types::records::LayoutSet;
 
-use crate::support::{backends, contents, database, empty_realm, random_realm, records, stem};
+use crate::support::{
+    WORLD, backends, contents, database, empty_realm, random_realm, records, stem,
+};
 
 fn quiet(reports: &[TableReport]) -> String {
     reports
@@ -70,6 +72,142 @@ async fn a_realm_comes_back_byte_for_byte() {
 async fn a_worldgroup_realm_comes_back_byte_for_byte() {
     for pg in backends() {
         out_and_back(LayoutSet::Worldgroup, pg).await;
+    }
+}
+
+/// `records` with the bytes no member of `set`'s layouts covers (alignment padding) zero.
+fn without_padding(
+    mut files: Vec<(String, Vec<Vec<u8>>)>,
+    set: LayoutSet,
+) -> Vec<(String, Vec<Vec<u8>>)> {
+    use daydream_wcc::decode::*;
+    use daydream_wcc::tables::Table;
+    for (stem_, recs) in &mut files {
+        let table = WORLD
+            .into_iter()
+            .find(|t| stem(*t, set) == stem_.as_str())
+            .unwrap();
+        let layout = match table {
+            Table::Rooms => RoomRecord::layout(set),
+            Table::Items => ItemRecord::layout(set),
+            Table::Monsters => MonsterRecord::layout(set),
+            Table::Spells => SpellRecord::layout(set),
+            Table::Classes => ClassRecord::layout(set),
+            Table::Races => RaceRecord::layout(set),
+            Table::Shops => ShopRecord::layout(set),
+            Table::Messages => MudmsgRecord::layout(set),
+            Table::TextBlocks => TextblkRecord::layout(set),
+            Table::Actions => ActionRecord::layout(set),
+            t => panic!("{t:?}"),
+        };
+        for r in recs.iter_mut() {
+            for f in layout.fields.iter().filter(|f| f.name.starts_with("pad_")) {
+                let end = (f.offset + f.size).min(r.len());
+                if f.offset < end {
+                    r[f.offset..end].fill(0);
+                }
+            }
+        }
+        recs.sort();
+    }
+    files
+}
+
+/// A Worldgroup 3 realm exported into silvermere opens again in a realm of the DOS layout
+/// (the working copy Daydream builds from the DOS stock), and every member comes across:
+/// back through silvermere into a Worldgroup realm, only the alignment padding differs.
+#[tokio::test]
+async fn a_worldgroup_realm_comes_back_into_a_dos_realm() {
+    for pg in backends() {
+        let src = tempfile::tempdir().unwrap();
+        random_realm(src.path(), LayoutSet::Worldgroup, 30, 5);
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
+        export(
+            &Realm::open(src.path()).unwrap(),
+            &url,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+
+        // an export from before the layout sets were kept is read the same way
+        let legacy_db = database(pg).await;
+        let legacy = legacy_db.url.clone();
+        export(
+            &Realm::open(src.path()).unwrap(),
+            &legacy,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+        sqlx::any::install_default_drivers();
+        let pool = sqlx::AnyPool::connect(&legacy).await.unwrap();
+        sqlx::query("DELETE FROM daydream_records WHERE kind = 'daydream:layouts'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let old = tempfile::tempdir().unwrap();
+        empty_realm(old.path(), LayoutSet::Dos);
+        import(
+            &Realm::open(old.path()).unwrap(),
+            &legacy,
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+
+        let dos = tempfile::tempdir().unwrap();
+        empty_realm(dos.path(), LayoutSet::Dos);
+        let r = import(
+            &Realm::open(dos.path()).unwrap(),
+            &url,
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.len(), 10, "{}", quiet(&r));
+        for t in &r {
+            assert_eq!(t.inserted, 30, "{}", quiet(&r));
+        }
+        // read again from the same database: nothing to change
+        let again = import(
+            &Realm::open(dos.path()).unwrap(),
+            &url,
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        for t in &again {
+            assert_eq!(t.unchanged, 30, "{}", quiet(&again));
+        }
+
+        assert_eq!(contents(old.path()), contents(dos.path()));
+
+        // and from the DOS realm, through silvermere, into a Worldgroup one
+        let url2_db = database(pg).await;
+        let url2 = url2_db.url.clone();
+        export(
+            &Realm::open(dos.path()).unwrap(),
+            &url2,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+        let wg = tempfile::tempdir().unwrap();
+        empty_realm(wg.path(), LayoutSet::Worldgroup);
+        import(
+            &Realm::open(wg.path()).unwrap(),
+            &url2,
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            without_padding(contents(wg.path()), LayoutSet::Worldgroup),
+            without_padding(contents(src.path()), LayoutSet::Worldgroup)
+        );
     }
 }
 
