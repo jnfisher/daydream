@@ -48,7 +48,8 @@ test('editing an item saves it', async ({ app, api }) => {
 
 The fixtures (`harness/fixtures.ts`):
 
-- `world`: the test's server (`url`, `realm`, `games`, `home`, `log()`). Set it up per file or
+- `world`: the test's server (`url`, `realm`, `games`, `home`, `log()`, and `restart()`, which stops
+  it and starts it again on the same files, to check an edit survives reopening the game). Set it up per file or
   `describe` with `test.use({ worldOptions: { … } })`:
   - `prepare({ dir, realm, games, home })` changes files before the server starts (put a game
     folder in `games`, break a record);
@@ -61,6 +62,9 @@ The fixtures (`harness/fixtures.ts`):
   (the list: `find`, `row`, `chip`, `create`), `record(table, key)` (the card: `field`, `set`,
   `value`, `view`, `save`, `discard`, `copy`, `delete`), `changes` (the tray: `expectCount`,
   `open`, `rows`, `undo`, `redo`, `takeBack`), `toast(text)`, `undoKey`/`redoKey`.
+- `harness/editors.ts`: the per-type editors' parts: `section(card, 'Abilities')` (`set`, `add`,
+  `clear`, `pickFor`), `Picker`, `editText`, `Attacks` (a monster's), and `GridView` (the
+  spreadsheet grid and its Columns picker).
 - `harness/games.ts`: game folders for the picker to find, put in `prepare` (`putWorldgroup`,
   `putMbbsemu`, `putSilvermere`; their files are made once from the stock world into `e2e/.cache`),
   `FakeGame` (a stand-in game process running in a folder), and the `Worlds` page and `WorldPill`.

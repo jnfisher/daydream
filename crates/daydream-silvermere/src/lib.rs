@@ -30,6 +30,7 @@
 
 #![forbid(unsafe_code)]
 
+mod actives;
 #[allow(dead_code)]
 pub mod db;
 pub mod raw;
@@ -378,7 +379,17 @@ async fn export_tables(realm: &Realm, db: &Db, opts: &ExportOptions) -> Result<V
         };
     }
     table!(Items);
+    // the monsters in play follow their known monsters' changes (see `actives`)
+    let known = if opts.dry_run {
+        None
+    } else {
+        Some(actives::read(db).await?)
+    };
     table!(Monsters);
+    if let Some(before) = known {
+        let after = actives::read(db).await?;
+        actives::refresh(db, &before, &after).await?;
+    }
     table!(Spells);
     table!(Classes);
     table!(Races);
@@ -503,16 +514,25 @@ mod tests {
         let text = tmp.path().join("readme.txt");
         std::fs::write(&text, "no database here").unwrap();
         let url = database_url(&text.display().to_string());
-        assert!(matches!(check_sqlite_file(&url, false), Err(Error::NotSqlite(_))));
+        assert!(matches!(
+            check_sqlite_file(&url, false),
+            Err(Error::NotSqlite(_))
+        ));
         // not even to write into
-        assert!(matches!(check_sqlite_file(&url, true), Err(Error::NotSqlite(_))));
+        assert!(matches!(
+            check_sqlite_file(&url, true),
+            Err(Error::NotSqlite(_))
+        ));
 
         let empty = tmp.path().join("empty.db");
         std::fs::write(&empty, "").unwrap();
         assert!(check_sqlite_file(&database_url(&empty.display().to_string()), false).is_ok());
 
         let missing = database_url(&tmp.path().join("missing.db").display().to_string());
-        assert!(matches!(check_sqlite_file(&missing, false), Err(Error::NoDatabase(_))));
+        assert!(matches!(
+            check_sqlite_file(&missing, false),
+            Err(Error::NoDatabase(_))
+        ));
         assert!(check_sqlite_file(&missing, true).is_ok());
         // a server is not a file
         assert!(check_sqlite_file("postgres://u:p@host/db", false).is_ok());

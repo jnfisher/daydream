@@ -26,10 +26,16 @@
 
   // what names it says how the game reads it (a monster's greeting, a room's commands)
   let uses = $state<Reference[] | null>(null);
+  /** The block `uses` is for: another block's are not read as this one's while its are read. */
+  let readFor = '';
   $effect(() => {
     const key = rowKey;
     void version;
     let gone = false;
+    if (JSON.stringify(key) !== readFor) {
+      readFor = JSON.stringify(key);
+      uses = null;
+    }
     api
       .references('Textblocks', key)
       .then((r) => {

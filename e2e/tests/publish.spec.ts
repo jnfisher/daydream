@@ -126,6 +126,31 @@ test.describe('silvermere', () => {
     await app.changes.expectCount(0);
   });
 
+  test('now: a shopkeeper already in play takes his new name', async ({ app, publish, sm }) => {
+    // Betram the armourer (monster 75) is in play from the start, and never dies
+    const betram = () => sm.row("SELECT name, maxhp, hp FROM active_monsters WHERE knownnum = 75") as { name: string; maxhp: number; hp: number } | undefined;
+    await expect.poll(() => betram()?.name, { timeout: 30_000 }).toBe('Betram');
+    const card = await app.record('Monsters', [75]);
+    await card.set('Name', 'Bertrand');
+    await card.saveButton.click();
+    await expect(app.toast(/^Saved /)).toBeVisible({ timeout: 30_000 });
+
+    await publish.goto();
+    await publish.keepToken(ADMIN_TOKEN);
+    await publish.autostart(true);
+    await publish.choose('Now, with silvermere stopped');
+    await publish.closesIn('Now');
+    await publish.hold();
+    await publish.expectHeading('Published to silvermere', 180_000);
+    await publish.expectStep('Start silvermere again', 'done');
+
+    expect(sm.row('SELECT name FROM monsters WHERE number = 75')?.name).toBe('Bertrand');
+    // the monster in play, as silvermere read it again when it started, and as it keeps it
+    expect(betram()).toEqual(expect.objectContaining({ name: 'Bertrand' }));
+    await publish.page.waitForTimeout(3000);
+    expect(betram()?.name).toBe('Bertrand');
+  });
+
   test('now, with no token: Daydream waits for the sysop to stop silvermere', async ({ app, publish, sm }) => {
     await renameHauberk(app);
     await publish.goto();
