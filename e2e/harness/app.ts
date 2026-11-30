@@ -167,7 +167,10 @@ export class Card {
   }
   /** Save, and wait for the server's answer ("Saved item 14"). */
   async save() {
+    // wait for this save's own answer: an earlier save's "Saved …" toast may still be up
+    const written = this.page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/tables\/[^/]+\/row\b/.test(r.url()));
     await this.saveButton.click();
+    expect((await written).ok()).toBe(true);
     await expect(this.page.getByRole('status').locator('.toast', { hasText: /^Saved / }).last()).toBeVisible();
   }
   async discard() {
