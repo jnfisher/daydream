@@ -677,6 +677,7 @@ same files.
 | `crates/daydream-store` | The realm store: wbtrv32 `.db` files, read and written with wbtrv32's exact key columns; the journal of what Daydream changed, the history of saves for undo, the update file kept in step with it, and writing only the edits back onto the game's files |
 | `crates/daydream-wcc` | The Btrieve reader and the 1.11p record decoders and encoders |
 | `crates/daydream-types` | Record types, enums, ids and byte layouts |
+| `e2e` | Browser end-to-end tests: Playwright drives the real server on fresh copies of the stock world |
 | `tools/nmr` | Generates the `.mdb` column table from NMR's source; `write-mdb.ps1` writes the file through Jet |
 | `tools/wbtrv32` | Builds wbtrv32's own converter, the oracle for the store's tests |
 | `tools/words` | Builds the spelling check's dictionary from SCOWL's word lists |
@@ -715,6 +716,13 @@ styles, gzipped; CI checks both):
 
 ```sh
 cd web && npm ci && npm run check && npm run build && npm run budget
+```
+
+Browser end-to-end tests drive the real server in Chromium, each test on its own fresh copy of
+the stock world ([e2e/README.md](e2e/README.md)); they are not in CI yet:
+
+```sh
+cd e2e && npm ci && npx playwright install chromium && npm test
 ```
 
 ## License
