@@ -7,9 +7,15 @@
 //! and the row's key; an import rebuilds each record over these bytes. silvermere never reads
 //! or writes the table, so it is left alone by `serve`, `import`, backups and migrations; a
 //! row silvermere added has no bytes here and is built over an empty record.
+//!
+//! The bytes are in the layout of the realm they were exported from: a Worldgroup 3 realm's
+//! aligned records or a DOS realm's packed ones. Each kind's layout set is kept beside its
+//! records (kind [`LAYOUTS`], keyed by the kind), so an import into a realm of the other
+//! layout can lay them out again ([`crate::sync`]).
 
 use std::collections::HashMap;
 
+use daydream_types::records::LayoutSet;
 use miniz_oxide::deflate::compress_to_vec;
 use miniz_oxide::inflate::decompress_to_vec;
 use sqlx::Row;
@@ -19,6 +25,10 @@ use crate::db::{Db, DbError, Dialect};
 
 /// The table's name in silvermere's database.
 pub const TABLE: &str = "daydream_records";
+
+/// The kind of the rows that say each kind's layout set (`dos` or `worldgroup`): no
+/// silvermere table has this name.
+pub const LAYOUTS: &str = "daydream:layouts";
 
 /// Records per insert statement (three values each).
 const PER_STATEMENT: usize = 150;
@@ -42,8 +52,21 @@ pub async fn exists(db: &Db) -> Result<bool> {
     crate::table_exists(db, TABLE).await
 }
 
-/// Replaces the records of `kind` with `records` (key, bytes); with none, only removes.
-pub async fn replace(db: &Db, kind: &str, records: &[(String, &[u8])]) -> Result<()> {
+fn set_name(set: LayoutSet) -> &'static str {
+    match set {
+        LayoutSet::Dos => "dos",
+        LayoutSet::Worldgroup => "worldgroup",
+    }
+}
+
+/// Replaces the records of `kind` with `records` (key, bytes) in `set`'s layout; with none,
+/// only removes.
+pub async fn replace(
+    db: &Db,
+    kind: &str,
+    set: LayoutSet,
+    records: &[(String, &[u8])],
+) -> Result<()> {
     let pool = db.pool();
     if records.is_empty() && !exists(db).await? {
         return Ok(());
@@ -63,6 +86,25 @@ pub async fn replace(db: &Db, kind: &str, records: &[(String, &[u8])]) -> Result
     .execute(&mut *tx)
     .await
     .map_err(DbError::from)?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM {TABLE} WHERE kind = $1 AND key = $2"
+    )))
+    .bind(LAYOUTS)
+    .bind(kind)
+    .execute(&mut *tx)
+    .await
+    .map_err(DbError::from)?;
+    if !records.is_empty() {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {TABLE} (kind, key, record) VALUES ($1, $2, $3)"
+        )))
+        .bind(LAYOUTS)
+        .bind(kind)
+        .bind(compress_to_vec(set_name(set).as_bytes(), 6))
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from)?;
+    }
     for chunk in records.chunks(PER_STATEMENT) {
         let values: Vec<String> = (0..chunk.len())
             .map(|i| format!("(${}, ${}, ${})", 3 * i + 1, 3 * i + 2, 3 * i + 3))
@@ -106,4 +148,15 @@ pub async fn load(db: &Db, kind: &str) -> Result<HashMap<String, Vec<u8>>> {
         out.insert(key, bytes);
     }
     Ok(out)
+}
+
+/// The layout set `kind`'s records were kept in, when the export said (an export from
+/// before the sets were kept did not).
+pub async fn layout(db: &Db, kind: &str) -> Result<Option<LayoutSet>> {
+    let mut sets = load(db, LAYOUTS).await?;
+    Ok(match sets.remove(kind).as_deref() {
+        Some(b"dos") => Some(LayoutSet::Dos),
+        Some(b"worldgroup") => Some(LayoutSet::Worldgroup),
+        _ => None,
+    })
 }
