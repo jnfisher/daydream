@@ -15,7 +15,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "Story-VTCAZBOK.js" => include_str!("chunks/Story-VTCAZBOK.js"),
         "UserTools-LKUMXF4U.js" => include_str!("chunks/UserTools-LKUMXF4U.js"),
         "Workshop-2H5Z7TOI.js" => include_str!("chunks/Workshop-2H5Z7TOI.js"),
-        "World-6QWHUMUF.js" => include_str!("chunks/World-6QWHUMUF.js"),
+        "World-JH4DTDPN.js" => include_str!("chunks/World-JH4DTDPN.js"),
         "WorldView-64SBWAZI.js" => include_str!("chunks/WorldView-64SBWAZI.js"),
         "chunk-2DCTWDA5.js" => include_str!("chunks/chunk-2DCTWDA5.js"),
         "chunk-2NEVWALB.js" => include_str!("chunks/chunk-2NEVWALB.js"),
