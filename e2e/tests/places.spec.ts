@@ -60,10 +60,13 @@ test.describe('Home', () => {
     await app.goto();
     const home = new HomePage(page);
     const line = home.health(/in stray spaces/);
-    await expect(line).toContainText(`${n} text blocks end in stray spaces`);
+    // Health reads the whole world (seconds, and more with three other worlds busy beside it),
+    // and reads it again after the fix
+    const scan = { timeout: 30_000 };
+    await expect(line).toContainText(`${n} text blocks end in stray spaces`, scan);
     await line.getByRole('button', { name: 'Trim them' }).click();
-    await expect(app.toast(`Trimmed the ends of ${n} text blocks.`)).toBeVisible();
-    await expect(home.health('No text block ends in stray spaces')).toBeVisible();
+    await expect(app.toast(`Trimmed the ends of ${n} text blocks.`)).toBeVisible(scan);
+    await expect(home.health('No text block ends in stray spaces')).toBeVisible(scan);
 
     const after = (await api.get('/api/checks/health')).checks.find((c: { id: string }) => c.id === 'spaces');
     expect(after.level).toBe('ok');

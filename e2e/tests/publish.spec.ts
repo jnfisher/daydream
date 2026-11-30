@@ -263,13 +263,19 @@ test.describe('WCC files', () => {
     await app.goto('#/workshop/wcc');
     await page.getByRole('textbox', { name: 'WCC folder' }).fill(game!.dir);
     await page.getByRole('button', { name: 'Preview' }).click();
-    await expect(page.getByText(/1 of \d+ files would change/)).toBeVisible({ timeout: 30_000 });
-    const write = page.locator('.run .go').getByRole('button', { name: 'Write 1 file' });
+    // WCCITEMS.DAT, and the update file too when the folder has one (the stock package's does)
+    const preview = page.getByText(/\d of \d+ files would change/);
+    await expect(preview).toBeVisible({ timeout: 30_000 });
+    const n = Number((await preview.textContent())!.match(/(\d) of/)![1]);
+    expect(n === 1 || (n === 2 && fs.existsSync(path.join(game!.dir, 'WCCUPDAT.DAT'))), `${n} files would change`).toBe(true);
+    await expect(page.getByText('WCCITEMS.DAT', { exact: true })).toBeVisible();
+    const files = n === 1 ? '1 file' : `${n} files`;
+    const write = page.locator('.run .go').getByRole('button', { name: `Write ${files}` });
     await write.hover();
     await page.mouse.down();
     await page.waitForTimeout(1500);
     await page.mouse.up();
-    await expect(page.locator('#workshop').getByText(/^Wrote 1 file into WGSERV\./)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#workshop').getByText(new RegExp(`^Wrote ${files} into WGSERV\\.`))).toBeVisible({ timeout: 30_000 });
 
     expect(reread(game!.dir, 'WCCITEM', world.dir).find((r) => r.number === 14)?.name).toBe(NAME);
     void publish;

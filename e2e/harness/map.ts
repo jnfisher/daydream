@@ -109,8 +109,39 @@ export class WorldMap {
     );
   }
 
+  /**
+   * Waits until the map holds still: the canvas's place and size and the camera unchanged for a
+   * few frames. A panel opening beside the map, the card, or a camera move after a read all move
+   * the rooms a moment later, and on a busy machine that moment can come after a point is read.
+   */
+  async settled() {
+    await this.canvas.evaluate(
+      (c) =>
+        new Promise<void>((done) => {
+          const p = (c as unknown as { ddProbe: Probe }).ddProbe;
+          const look = () => {
+            const b = c.getBoundingClientRect();
+            const o = p.cell(0, 0);
+            return [b.x, b.y, b.width, b.height, o?.[0], o?.[1], p.size()].join();
+          };
+          let last = look();
+          let same = 0;
+          const end = performance.now() + 5000;
+          const tick = () => {
+            const now = look();
+            same = now === last ? same + 1 : 0;
+            last = now;
+            if (same >= 3 || performance.now() > end) done();
+            else requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+  }
+
   /** Where room `n` is drawn, on the page (null when not on the map). */
   async roomAt(n: number): Promise<(Point & { half: number }) | null> {
+    await this.settled();
     const r = await this.probe((p, a) => p.room(a), n);
     if (!r) return null;
     const box = (await this.canvas.boundingBox())!;
@@ -118,6 +149,7 @@ export class WorldMap {
   }
   /** The middle of cell (x, y), on the page. */
   async cellAt(x: number, y: number): Promise<Point> {
+    await this.settled();
     const c = await this.probe((p, a) => p.cell(a[0], a[1]), [x, y] as [number, number]);
     const box = (await this.canvas.boundingBox())!;
     return { x: box.x + c![0], y: box.y + c![1] };
