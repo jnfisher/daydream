@@ -22,6 +22,7 @@
 
 #![forbid(unsafe_code)]
 
+mod actives;
 pub mod changes;
 pub mod dat;
 pub mod db;

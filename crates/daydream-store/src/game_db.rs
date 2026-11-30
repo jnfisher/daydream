@@ -71,6 +71,8 @@ pub fn write_db(
     for e in journal::pending(realm.dir(), journal::BASE)?.entries {
         edits.entry(e.stem.clone()).or_default().push(e);
     }
+    // the monsters in play follow their known monsters' edits
+    let known_edits = crate::actives::KnownEdits::of(realm, &edits)?;
     let theirs = Realm::open(game)?;
     let set = realm.layout_set();
     let mut plans: Vec<(Written, Ops)> = Vec::new();
@@ -98,7 +100,9 @@ pub fn write_db(
         } else {
             let entries = edits.get(&f.stem).map_or(&[][..], Vec::as_slice);
             let mut changes = dat::changes_of(&ours, entries)?;
-            if changes.is_empty() {
+            let actives = f.table == Some(daydream_wcc::tables::Table::ActiveMonsters)
+                && !known_edits.is_empty();
+            if changes.is_empty() && !actives {
                 Ops::None
             } else {
                 let live = db.records()?;
@@ -107,8 +111,18 @@ pub fn write_db(
                 let layout = f.table.map(|t| layout_of(t, set));
                 let what = |r: &[u8]| dat::describe(f.table, set, r, &first_key(keys, r));
                 skipped = taken(keys, &views, &mut changes, &what);
-                let merged = dat::merge_onto(&views, &changes, ident(keys, &views), layout, what);
-                skipped.extend(merged.skipped);
+                let mut merged =
+                    dat::merge_onto(&views, &changes, ident(keys, &views), layout, what);
+                skipped.append(&mut merged.skipped);
+                if actives {
+                    let mut records: Vec<Vec<u8>> =
+                        merged.records.iter().flatten().cloned().collect();
+                    known_edits.refresh(&mut records);
+                    let mut it = records.into_iter();
+                    for r in merged.records.iter_mut().flatten() {
+                        *r = it.next().unwrap_or_else(|| r.clone());
+                    }
+                }
                 let (mut put, mut delete, mut add) = (Vec::new(), Vec::new(), Vec::new());
                 for (i, record) in merged.records.into_iter().enumerate() {
                     match (live.get(i), record) {
