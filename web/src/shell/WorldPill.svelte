@@ -13,8 +13,10 @@
   let open = $state(false);
   const c = $derived(app.current);
   const name = $derived(c ? (c.label ?? c.realm_dir.split(/[\\/]/).filter(Boolean).pop() ?? c.realm_dir) : 'No world open');
-  const kind = $derived(c?.kind ? KINDS[c.kind] : 'A realm folder');
-  const Engine = $derived(c?.kind === 'silvermere' ? Server : c?.kind === 'db' ? Terminal : HardDrive);
+  // a realm folder Daydream made is edited where it is: no game's own files (as Worlds shows it)
+  const realmFolder = $derived(!!c && (!c.kind || (c.kind === 'db' && !c.live && !c.copy)));
+  const kind = $derived(c?.kind && !realmFolder ? KINDS[c.kind] : 'A realm folder');
+  const Engine = $derived(realmFolder ? FolderOpen : c?.kind === 'silvermere' ? Server : c?.kind === 'db' ? Terminal : HardDrive);
   const run = $derived(app.running === true ? 'running' : app.running === false ? 'stopped' : null);
   const waiting = $derived(app.changes?.changes.length ?? 0);
 </script>

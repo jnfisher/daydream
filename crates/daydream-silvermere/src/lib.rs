@@ -68,6 +68,9 @@ pub enum Error {
     /// A SQLite database to read from is not there.
     #[error("{0}: no such database file")]
     NoDatabase(String),
+    /// A file that is there but is not a SQLite database.
+    #[error("{0}: not a SQLite database file")]
+    NotSqlite(String),
     /// The realm has no file of a table it is to take in.
     #[error("the realm has no file for {0:?}")]
     NoFile(Table),
@@ -147,6 +150,34 @@ pub fn database_url(given: &str) -> String {
     }
 }
 
+/// A SQLite file that is there and is one: SQLite's own error on another file comes only
+/// when a connection is made, which the pool retries until it times out, half a minute on.
+/// `create`: a missing file is made, so only a file that is there is looked at.
+fn check_sqlite_file(url: &str, create: bool) -> Result<()> {
+    let Some(p) = sqlite_path(url) else {
+        return Ok(());
+    };
+    let path = Path::new(p);
+    if !path.exists() {
+        return if create {
+            Ok(())
+        } else {
+            Err(Error::NoDatabase(p.to_string()))
+        };
+    }
+    let mut head = [0u8; 16];
+    let read = std::fs::File::open(path).and_then(|mut f| {
+        use std::io::Read;
+        f.read(&mut head)
+    });
+    match read {
+        // an empty file is an empty database
+        Ok(0) => Ok(()),
+        Ok(_) if &head == b"SQLite format 3\0" => Ok(()),
+        _ => Err(Error::NotSqlite(p.to_string())),
+    }
+}
+
 /// The SQLite file a URL names, if it names one.
 pub fn sqlite_path(url: &str) -> Option<&str> {
     let rest = url
@@ -168,12 +199,7 @@ struct Opened {
 async fn open(url: &str, create: bool) -> Result<Opened> {
     let shown = redact_url(url);
     Dialect::from_url(url)?;
-    if !create
-        && let Some(p) = sqlite_path(url)
-        && !Path::new(p).exists()
-    {
-        return Err(Error::NoDatabase(p.to_string()));
-    }
+    check_sqlite_file(url, create)?;
     let guard = match WriterGuard::try_acquire(url).await? {
         TryAcquire::Taken(g) => g,
         TryAcquire::Held(holder) => return Err(Error::Running { url: shown, holder }),
@@ -302,11 +328,7 @@ pub async fn export_held(
 ) -> Result<Vec<TableReport>> {
     let shown = redact_url(url);
     Dialect::from_url(url)?;
-    if let Some(p) = sqlite_path(url)
-        && !Path::new(p).exists()
-    {
-        return Err(Error::NoDatabase(p.to_string()));
-    }
+    check_sqlite_file(url, false)?;
     match WriterGuard::try_acquire(url).await? {
         TryAcquire::Taken(g) => {
             g.release().await;
@@ -420,11 +442,7 @@ pub struct Info {
 /// reported, and the rows are counted anyway (a count needs no lock).
 pub async fn info(url: &str) -> Result<Info> {
     let shown = redact_url(url);
-    if let Some(p) = sqlite_path(url)
-        && !Path::new(p).exists()
-    {
-        return Err(Error::NoDatabase(p.to_string()));
-    }
+    check_sqlite_file(url, false)?;
     let running = match WriterGuard::try_acquire(url).await? {
         TryAcquire::Taken(g) => {
             g.release().await;
@@ -472,5 +490,31 @@ pub fn block_on<F: std::future::Future>(f: F) -> F::Output {
             .build()
             .expect("a Tokio runtime")
             .block_on(f),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_is_not_sqlite_is_said_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let text = tmp.path().join("readme.txt");
+        std::fs::write(&text, "no database here").unwrap();
+        let url = database_url(&text.display().to_string());
+        assert!(matches!(check_sqlite_file(&url, false), Err(Error::NotSqlite(_))));
+        // not even to write into
+        assert!(matches!(check_sqlite_file(&url, true), Err(Error::NotSqlite(_))));
+
+        let empty = tmp.path().join("empty.db");
+        std::fs::write(&empty, "").unwrap();
+        assert!(check_sqlite_file(&database_url(&empty.display().to_string()), false).is_ok());
+
+        let missing = database_url(&tmp.path().join("missing.db").display().to_string());
+        assert!(matches!(check_sqlite_file(&missing, false), Err(Error::NoDatabase(_))));
+        assert!(check_sqlite_file(&missing, true).is_ok());
+        // a server is not a file
+        assert!(check_sqlite_file("postgres://u:p@host/db", false).is_ok());
     }
 }
