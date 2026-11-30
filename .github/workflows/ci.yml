@@ -41,7 +41,7 @@ env:
   CARGO_INCREMENTAL: 0
   # the silvermere release the tests serve with (its schema is the one copied into
   # crates/daydream-silvermere/migrations; 1.0.3 has the admin API publishing drives)
-  SILVERMERE_VERSION: 1.0.3
+  SILVERMERE_VERSION: 1.0.5
 
 jobs:
   web:
