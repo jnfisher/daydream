@@ -532,6 +532,11 @@ fn write(
     let mut plans = Vec::new();
     // the changes not written, which stay pending
     let mut keep: Vec<(String, i64)> = Vec::new();
+    // the monsters in play follow their known monsters' edits
+    let known_edits = match &edits {
+        Some(e) => crate::actives::KnownEdits::of(realm, e)?,
+        None => crate::actives::KnownEdits::default(),
+    };
     for f in realm.files() {
         if only.is_some_and(|only| only != f.stem) {
             continue;
@@ -561,7 +566,7 @@ fn write(
         }
         let old = read_records(&mut file)?;
         let mut skipped: Vec<(i64, String)> = Vec::new();
-        let records: Vec<Vec<u8>> = if merged {
+        let mut records: Vec<Vec<u8>> = if merged {
             let entries = edits
                 .as_ref()
                 .and_then(|e| e.get(&f.stem))
@@ -601,6 +606,9 @@ fn write(
         } else {
             db.records()?.into_iter().map(|(_, r)| r).collect()
         };
+        if merged && f.table == Some(daydream_wcc::tables::Table::ActiveMonsters) {
+            known_edits.refresh(&mut records);
+        }
         let unchanged =
             old.len() == records.len() && old.iter().zip(&records).all(|(a, b)| a.1 == *b);
         let (action, bytes, updates) = if unchanged {
