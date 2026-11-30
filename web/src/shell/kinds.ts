@@ -60,3 +60,9 @@ export function kindOf(table: string | null | undefined): Kind {
   const name = table ? (SLUGS[table] ?? table) : '';
   return KINDS.find((k) => k.table === name) ?? kind(name || 'Record', 't-other', ScrollText, name || 'Record', name || 'Records');
 }
+
+/** One of a table's records, with its article, for a person: `an item`, `a monster`. */
+export function oneOf(table: string | null | undefined): string {
+  const one = kindOf(table).one.toLowerCase();
+  return `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`;
+}

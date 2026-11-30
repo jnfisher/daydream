@@ -133,9 +133,11 @@
   }
 
   function add() {
-    if (free < 0) return;
-    draft.set(col('Attack Type #', free), String(NORMAL));
-    draft.opened[`attack:${free}`] = true;
+    // `free` moves on as soon as the slot is set, so hold on to the one picked
+    const i = free;
+    if (i < 0) return;
+    draft.set(col('Attack Type #', i), String(NORMAL));
+    draft.opened[`attack:${i}`] = true;
   }
 
   // ---- the lines -------------------------------------------------------------------------
