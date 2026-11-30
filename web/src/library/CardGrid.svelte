@@ -12,7 +12,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import { exitParam, targetOf, type Grid } from '../layouts';
-  import { kindOf } from '../shell/kinds';
+  import { oneOf } from '../shell/kinds';
   import { recordChoices, refKey } from './choices';
   import type { Draft } from './draft.svelte';
   import FieldInput from './FieldInput.svelte';
@@ -104,7 +104,7 @@
           {/each}
           {#if !members.length}<span class="faint none">none</span>{/if}
           {#if target && free !== null}
-            <Picker what="a {kindOf(target).one.toLowerCase()}" label="Add" choices={() => recordChoices(target)} onpick={(v) => draft.set(slotCol(c.template, free), String(v))} />
+            <Picker what={oneOf(target)} label="Add" choices={() => recordChoices(target)} onpick={(v) => draft.set(slotCol(c.template, free), String(v))} />
           {/if}
         </div>
       </div>

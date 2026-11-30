@@ -24,11 +24,18 @@
     return `${n.toLocaleString()} ${(n === 1 ? k.one : k.many).toLowerCase()}`;
   };
 
+  /** The record the groups shown are for: another record's are not shown while its are read. */
+  let readFor = '';
   $effect(() => {
     const [t, key] = [table, rowKey];
     void version;
     let gone = false;
     error = '';
+    const id = `${t}:${JSON.stringify(key)}`;
+    if (id !== readFor) {
+      readFor = id;
+      groups = null;
+    }
     api
       .references(t, key)
       .then((r) => {
