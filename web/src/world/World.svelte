@@ -332,6 +332,8 @@
         return;
       }
     }
+    // nowhere to go back to: the address stops naming the room that went
+    choose(null);
   }
 
   /** Whether the card shows a room of this map. */
@@ -533,6 +535,8 @@
       stamper?.pick(null);
     }
     scene?.setBuild(on);
+    // the room selected is where Build mode goes back to when an undo takes its rooms away
+    if (on && selected) visited = [...visited.filter((v) => v !== selected!.room), selected.room].slice(-50);
     if (on && !selected && scene?.layout) choose(scene.start, 'centre', false);
     live = on ? 'Build mode: the arrow keys dig, join and walk.' : 'Build mode off.';
     sfx('toggle');
@@ -1506,6 +1510,17 @@
     scene.setColour(colourBy);
     scene.setLayers(layers);
     scene.setStyle(mapStyle);
+    // for the browser tests (e2e/harness/map.ts): where rooms and cells are drawn on the canvas
+    Object.assign(canvas, {
+      ddProbe: {
+        room: (n: number) => scene?.roomOnScreen(n) ?? null,
+        place: (n: number) => scene?.layout?.at.get(n) ?? null,
+        roomIn: (x: number, y: number) => scene?.layout?.cell.get(cellKey(x, y)) ?? null,
+        cell: (x: number, y: number) => scene?.onCanvas(x + 0.5, y + 0.5) ?? null,
+        size: () => scene?.cell ?? 0,
+        level: () => scene?.level ?? 0,
+      },
+    });
     const retheme = () => {
       pal = palette(mapStyle);
       themePal = palette();
