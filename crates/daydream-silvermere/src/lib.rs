@@ -30,8 +30,8 @@
 
 #![forbid(unsafe_code)]
 
-#[allow(dead_code)]
 mod actives;
+#[allow(dead_code)]
 pub mod db;
 pub mod raw;
 pub mod records;

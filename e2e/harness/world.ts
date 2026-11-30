@@ -30,6 +30,9 @@ export interface World {
   /** What the server has printed so far. */
   log(): string;
   stop(): Promise<void>;
+  /** Stop the server and start it again on the same realm, port and home: what was saved must
+   * come back from the files alone. */
+  restart(): Promise<void>;
 }
 
 export async function startWorld(opts: WorldOptions = {}): Promise<World> {
@@ -46,43 +49,62 @@ export async function startWorld(opts: WorldOptions = {}): Promise<World> {
   const url = `http://127.0.0.1:${port}`;
   const args = ['serve', ...(opts.noRealm ? [] : [realm]), '--listen', `127.0.0.1:${port}`, '--no-default-search', '--search', games, '--workspace', home, ...(opts.args ?? [])];
   let out = '';
-  const child: ChildProcess = spawn(BIN, args, {
-    env: { ...process.env, DAYDREAM_HOME: home, DAYDREAM_TOKEN: '', RUST_LOG: process.env.RUST_LOG ?? 'warn' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  child.stdout!.on('data', (d) => (out += d));
-  child.stderr!.on('data', (d) => (out += d));
+  let child: ChildProcess;
   let exited: number | null | undefined;
-  const gone = new Promise<void>((r) => child.on('exit', (code) => ((exited = code), r())));
+  let gone: Promise<void>;
 
-  const stop = async () => {
+  const launch = async () => {
+    exited = undefined;
+    child = spawn(BIN, args, {
+      env: { ...process.env, DAYDREAM_HOME: home, DAYDREAM_TOKEN: '', RUST_LOG: process.env.RUST_LOG ?? 'warn' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout!.on('data', (d) => (out += d));
+    child.stderr!.on('data', (d) => (out += d));
+    gone = new Promise<void>((r) => child.on('exit', (code) => ((exited = code), r())));
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      if (exited !== undefined) throw new Error(`daydream serve exited (${exited}) before answering:\n${out}`);
+      try {
+        const res = await fetch(`${url}/api/health`);
+        if (res.ok) return;
+      } catch {
+        // not listening yet
+      }
+      if (Date.now() > deadline) throw new Error(`daydream serve did not answer on ${url} within 30 s:\n${out}`);
+      await sleep(100);
+    }
+  };
+
+  const halt = async () => {
     if (exited === undefined) {
       child.kill();
       await Promise.race([gone, sleep(5000)]);
-      if (exited === undefined) child.kill('SIGKILL');
+      if (exited === undefined) {
+        child.kill('SIGKILL');
+        await gone;
+      }
     }
+  };
+
+  const stop = async () => {
+    await halt();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
 
-  const deadline = Date.now() + 30_000;
-  for (;;) {
-    if (exited !== undefined) {
-      await stop();
-      throw new Error(`daydream serve exited (${exited}) before answering:\n${out}`);
-    }
-    try {
-      const res = await fetch(`${url}/api/health`);
-      if (res.ok) break;
-    } catch {
-      // not listening yet
-    }
-    if (Date.now() > deadline) {
-      await stop();
-      throw new Error(`daydream serve did not answer on ${url} within 30 s:\n${out}`);
-    }
-    await sleep(100);
+  const restart = async () => {
+    await halt();
+    out += '\n--- restarted ---\n';
+    await launch();
+  };
+
+  try {
+    await launch();
+  } catch (e) {
+    await stop();
+    throw e;
   }
-  return { url, dir, realm, games, home, log: () => out, stop };
+  return { url, dir, realm, games, home, log: () => out, stop, restart };
 }
 
 function freePort(): Promise<number> {

@@ -8,7 +8,7 @@
 <script lang="ts">
   import { ABILITIES } from '../abilities';
   import type { Pick } from '../layouts';
-  import { kindOf } from '../shell/kinds';
+  import { oneOf } from '../shell/kinds';
   import { abilityChoices, recordChoices, refKey } from './choices';
   import type { Draft } from './draft.svelte';
   import Picker from './Picker.svelte';
@@ -96,7 +96,7 @@
     {:else if target}
       {#if n > 0}<RefChip table={target} key={refKey(target, n, map)} compact={compact} />{/if}
       {#if n > 0 && target === 'Messages' && draft.row}<Shared {draft} {n} />{/if}
-      <Picker what="a {kindOf(target).one.toLowerCase()}" choices={() => recordChoices(target!, map)} onpick={(v) => set(String(v))} />
+      <Picker what={oneOf(target)} choices={() => recordChoices(target!, map)} onpick={(v) => set(String(v))} />
     {/if}
   {/if}
   {#if problem && !compact}<span class="why-not" role="status">{problem}</span>{/if}
