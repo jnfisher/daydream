@@ -108,6 +108,11 @@
     return s;
   }
   const me = $state<Saved>(first());
+  // the link follows the monster picked, so a reload or a copied link faces the same one
+  $effect(() => {
+    const want = `#/workshop/fight/${me.monster}`;
+    if (location.hash.startsWith('#/workshop/fight') && location.hash !== want) history.replaceState(null, '', want);
+  });
   $effect(() => {
     const s = JSON.stringify(me);
     try {

@@ -285,15 +285,19 @@ pub fn classify(dir: &Path, names: &[String], found_by: &str) -> Vec<Found> {
         let l = n.to_ascii_lowercase();
         l.starts_with("mbbsemu") || l == "appsettings.json"
     };
-    let mbbsemu = names.iter().any(|n| emu_file(n))
-        || dir.parent().is_some_and(|up| {
-            std::fs::read_dir(up).is_ok_and(|entries| {
-                entries
-                    .flatten()
-                    .any(|e| emu_file(&e.file_name().to_string_lossy()))
-            })
-        });
     let worldgroup = has("WGSERVER.EXE");
+    // above, only MBBSEmu's files count, not a folder of that name beside the game
+    // (`C:\MBBSEmu` beside `C:\WGSERV`), and not for a folder that is a Worldgroup's own
+    let mbbsemu = names.iter().any(|n| emu_file(n))
+        || (!worldgroup
+            && dir.parent().is_some_and(|up| {
+                std::fs::read_dir(up).is_ok_and(|entries| {
+                    entries.flatten().any(|e| {
+                        e.file_type().is_ok_and(|t| t.is_file())
+                            && emu_file(&e.file_name().to_string_lossy())
+                    })
+                })
+            }));
     let worldgroup3 = names
         .iter()
         .any(|n| n.to_ascii_uppercase().starts_with("WCCITEM2."));
@@ -525,6 +529,26 @@ mod tests {
         );
         assert_eq!(f[0].label, "WCCMMUD (MBBSEmu, .db files)");
         assert!(f[0].live);
+    }
+
+    /// A folder named MBBSEmu beside a game (`C:\MBBSEmu` beside `C:\WGSERV`) does not make
+    /// the game MBBSEmu's.
+    #[test]
+    fn an_mbbsemu_folder_beside_a_game_is_not_its_emulator() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("MBBSEmu")).unwrap();
+        let wg = tmp.path().join("WGSERV");
+        std::fs::create_dir_all(&wg).unwrap();
+        let f = classify(
+            &wg,
+            &names(&["WGSERVER.EXE", "WCCITEMS.DAT", "WCCKNMSR.DAT"]),
+            "/",
+        );
+        assert_eq!(f[0].label, "WGSERV (Worldgroup)");
+        let bbs = tmp.path().join("BBS");
+        std::fs::create_dir_all(&bbs).unwrap();
+        let f = classify(&bbs, &names(&["WCCITEMS.DAT", "WCCKNMSR.DAT"]), "/");
+        assert_eq!(f[0].label, "BBS (MajorMUD)");
     }
 
     #[test]
