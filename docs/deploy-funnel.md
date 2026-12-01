@@ -63,6 +63,26 @@ If something else already uses `tailscale serve` on 443 on this machine, the scr
 rather than replace it: run it with `DAYDREAM_FUNNEL_PORT=8443` (or `10000`), Funnel's other
 ports, and the URL gains `:8443`.
 
+## Tailnet only
+
+To reach it only from your own devices on the tailnet, with nothing on the internet, set
+`DAYDREAM_TAILNET_ONLY=1`. The script then runs `tailscale serve` instead of `tailscale funnel`
+(any port is allowed, and Funnel need not be enabled), and remembers the choice for updates:
+
+```sh
+DAYDREAM_TAILNET_ONLY=1 bash funnel.sh                             # https://<machine>.<tailnet>.ts.net/
+DAYDREAM_TAILNET_ONLY=1 DAYDREAM_FUNNEL_PORT=8443 bash funnel.sh   # when 443 is taken
+```
+
+Tailscale still adds forwarding headers, so the token is needed here too. Hosted agents
+(Claude.ai or ChatGPT connectors) cannot reach a tailnet-only server; Claude Code on a tailnet
+machine can. The setting is remembered; `DAYDREAM_TAILNET_ONLY=0 bash funnel.sh` puts it back
+on Funnel.
+
+It also runs on a Raspberry Pi with 64-bit Raspberry Pi OS. The build is from source, so the
+first one there is slow (expect the better part of an hour on a Pi 4), and a Pi with less than
+4 GB of memory may need more swap for it.
+
 ## Use it
 
 The token is a password for the realm. Copy it straight into the browser or the connector,
