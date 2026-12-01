@@ -485,6 +485,7 @@ echo "    (this machine reaches its own name over the tailnet; to see it from ou
 echo "    open $URL on a phone with wifi off)"
 fi
 
+CMD=daydream-funnel; [ "$TAILNET_ONLY" = 1 ] && CMD=daydream-tailnet
 cat <<DONE
 
 Daydream is up.
@@ -493,6 +494,6 @@ Daydream is up.
              $URL/mcp/<token>   for connectors that take only a URL
   The token: grep DAYDREAM_TOKEN $CONF/env   (a password for the realm)
   Logs:      $LOGS_SERVE
-  Update:    daydream-funnel update   (or: daydream-funnel auto-update on)
-  Stop:      daydream-funnel off
+  Update:    $CMD update   (or: $CMD auto-update on)
+  Stop:      $CMD off
 DONE
