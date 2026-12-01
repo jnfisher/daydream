@@ -222,6 +222,40 @@ impl Plan {
     pub fn records(&self) -> usize {
         self.rows.as_ref().map_or(0, |r| r.rows.len()) + self.deletes.len() - self.moved
     }
+
+    /// Keeps only the changes `keep` keeps: a record's other values go back to what they
+    /// were, and a record left with no change drops out of the plan. Deletes are kept.
+    pub fn retain(&mut self, t: &NmrTable, mut keep: impl FnMut(&Change) -> bool) {
+        let (kept, gone): (Vec<Change>, Vec<Change>) = std::mem::take(&mut self.changes)
+            .into_iter()
+            .partition(|c| keep(c));
+        self.changes = kept;
+        let Some(rows) = self.rows.as_mut() else {
+            return;
+        };
+        if gone.is_empty() {
+            return;
+        }
+        let index: Vec<usize> = t
+            .index
+            .as_ref()
+            .map(|i| i.columns.iter().filter_map(|c| rows.position(c)).collect())
+            .unwrap_or_default();
+        let key_of =
+            |row: &[Value]| -> Vec<Value> { index.iter().map(|&i| row[i].clone()).collect() };
+        for g in &gone {
+            let Some(col) = rows.position(&g.column) else {
+                continue;
+            };
+            if let Some(row) = rows.rows.iter_mut().find(|r| key_of(r) == g.key) {
+                row[col] = g.before.clone();
+            }
+        }
+        let still: Vec<Vec<Value>> = self.changes.iter().map(|c| c.key.clone()).collect();
+        let before = rows.rows.len();
+        rows.rows.retain(|r| still.contains(&key_of(r)));
+        self.unchanged += before - rows.rows.len();
+    }
 }
 
 /// Why a run cannot be planned.

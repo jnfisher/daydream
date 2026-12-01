@@ -87,7 +87,8 @@
   /** Advanced is folded away until asked for (a search shows what it finds there). */
   let advanced = $state(false);
 
-  /** How many health checks found something that needs looking at: the line above the cards. */
+  /** How many health checks found news (not what came with the game, or was left alone): the
+   * line above the cards. */
   let wrong = $state<number | null>(null);
   $effect(() => {
     void app.changes;
@@ -97,7 +98,7 @@
     api
       .health()
       .then((r) => {
-        if (!gone) wrong = r.checks.filter((c) => c.level === 'warn' || c.level === 'note').length;
+        if (!gone) wrong = r.checks.filter((c) => c.id !== 'limited' && c.new.records).length;
       })
       .catch(() => {
         if (!gone) wrong = null;
