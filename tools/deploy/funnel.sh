@@ -13,9 +13,10 @@
 #   DAYDREAM_HOME         where the source and realm live (default ~/.local/share/daydream)
 #   DAYDREAM_REF          the branch, tag or commit to build (default: main)
 #   DAYDREAM_REPO         the repository (default: https://github.com/jnfisher/daydream.git)
-#   DAYDREAM_FUNNEL_PORT  the HTTPS port: 443 (default), 8443 or 10000 (any port when tailnet-only)
-#   DAYDREAM_TAILNET_ONLY 1: `tailscale serve` instead of Funnel, so only your own tailnet's
-#                         devices reach it (nothing on the internet)
+#   DAYDREAM_FUNNEL_PORT  the public HTTPS port: 443 (default), 8443 or 10000
+#   DAYDREAM_TAILNET_ONLY 1: no Funnel and no `tailscale serve`; daydream listens on this
+#                         machine's tailnet address (tailscale ip -4) at DAYDREAM_PORT, so
+#                         only your own tailnet reaches it, at http://<machine>:DAYDREAM_PORT
 #   DAYDREAM_PORT         the local port daydream listens on (default 7340)
 #   DAYDREAM_RESET_REALM  1: move the realm aside and convert the stock world again
 #   DAYDREAM_NEW_TOKEN    1: make a new access token (every browser and connector then needs it)
@@ -59,15 +60,9 @@ PORT=${DAYDREAM_PORT:-7340}
 LISTEN=127.0.0.1:$PORT
 FPORT=${DAYDREAM_FUNNEL_PORT:-443}
 UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+case "$FPORT" in 443|8443|10000) ;; *) die "DAYDREAM_FUNNEL_PORT must be 443, 8443 or 10000 (Funnel's ports)" ;; esac
 TAILNET_ONLY=${DAYDREAM_TAILNET_ONLY:-0}
 case "$TAILNET_ONLY" in 0|1) ;; *) die "DAYDREAM_TAILNET_ONLY must be 0 or 1" ;; esac
-if [ "$TAILNET_ONLY" = 1 ]; then
-    case "$FPORT" in ''|*[!0-9]*) die "DAYDREAM_FUNNEL_PORT must be a port number" ;; esac
-    SERVE_CMD=serve
-else
-    case "$FPORT" in 443|8443|10000) ;; *) die "DAYDREAM_FUNNEL_PORT must be 443, 8443 or 10000 (Funnel's ports)" ;; esac
-    SERVE_CMD=funnel
-fi
 
 OS=$(uname -s)
 case "$OS" in Linux | Darwin) ;; *) die "this script knows Linux and macOS only" ;; esac
@@ -84,18 +79,24 @@ ts() {
     "$TS" "$@"
 }
 
-# `tailscale funnel`, or `tailscale serve` when tailnet-only. Linux: with sudo unless this
-# user is tailscale's operator.
+# `tailscale funnel`. Linux: with sudo unless this user is tailscale's operator.
 ts_funnel() {
     if [ "$OS" = Darwin ]; then
-        ts "$SERVE_CMD" "$@"
+        ts funnel "$@"
     elif ts debug prefs 2>/dev/null | grep -q "\"OperatorUser\": *\"$USER\""; then
-        ts "$SERVE_CMD" "$@"
+        ts funnel "$@"
     else
         echo "    (sudo for tailscale; \`sudo tailscale set --operator=$USER\` avoids it next time)"
-        sudo "$TS" "$SERVE_CMD" "$@"
+        sudo "$TS" funnel "$@"
     fi
 }
+
+# Tailnet only: daydream listens on this machine's tailnet address (needed by `update` too).
+TSIP=
+if [ "$TAILNET_ONLY" = 1 ] && [ -n "$TS" ]; then
+    TSIP=$("$TS" ip -4 2>/dev/null | head -n1 || true)
+    [ -z "$TSIP" ] || LISTEN=$TSIP:$PORT
+fi
 
 # The absolute path of a file, without `readlink -f` (older macOS has none).
 abspath() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd -P)" "$(basename "$1")"); }
@@ -309,8 +310,9 @@ UNIT
     exit 0
     ;;
 off)
-    say "Stopping tailscale $SERVE_CMD on $FPORT, the service and auto-update"
-    [ -z "$TS" ] || ts_funnel --https="$FPORT" off || true
+    if [ "$TAILNET_ONLY" = 1 ]; then say "Stopping the service and auto-update"
+    else say "Stopping the funnel on $FPORT, the service and auto-update"; fi
+    [ -z "$TS" ] || [ "$TAILNET_ONLY" = 1 ] || ts_funnel --https="$FPORT" off || true
     timer_off
     svc_remove
     echo "    stopped; the realm ($REALM) and the token ($CONF/env) are kept"
@@ -338,19 +340,30 @@ DNS=$(printf '%s' "$ts_json" | python3 -c 'import json,sys; print(json.load(sys.
 DNS=${DNS%.}
 [ -n "$DNS" ] || die "could not read this machine's tailnet name; is MagicDNS on (admin console, DNS)?"
 URL="https://$DNS"; [ "$FPORT" = 443 ] || URL="$URL:$FPORT"
+if [ "$TAILNET_ONLY" = 1 ]; then
+    [ -n "$TSIP" ] || die "could not read this machine's tailnet address (tailscale ip -4)"
+    URL="http://${DNS%%.*}:$PORT"
+    echo "    tailnet address $TSIP; daydream will listen on $LISTEN"
+fi
 echo "    this machine is $DNS"
 # Another `tailscale serve` or funnel on the same port would be replaced: refuse instead.
 if [ "$FPORT" = 443 ]; then mine="https://$DNS "; else mine="https://$DNS:$FPORT "; fi
 serve_now=$(ts serve status 2>/dev/null || true)
-if printf '%s\n' "$serve_now" | grep -qF "$mine" && ! printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
+if [ "$TAILNET_ONLY" = 1 ]; then
+    # A funnel this script set up earlier would keep daydream's old port public: take it down.
+    if printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
+        say "Taking down the earlier funnel on $FPORT (tailnet only now)"
+        ts_funnel --https="$FPORT" off || true
+    fi
+elif printf '%s\n' "$serve_now" | grep -qF "$mine" && ! printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
     die "tailscale already serves something at ${mine% } (tailscale serve status). \
-Pick another DAYDREAM_FUNNEL_PORT (443, 8443 or 10000; any port when tailnet-only)"
+Pick another DAYDREAM_FUNNEL_PORT: 443, 8443 or 10000"
 fi
 
 # Remember the settings this setup ran with, for `update`, `off` and the timer.
 mkdir -p "$CONF"; chmod 700 "$CONF"
 touch "$CONF/deploy.env"
-for kv in "DAYDREAM_REF=$REF" "DAYDREAM_FUNNEL_PORT=$FPORT" "DAYDREAM_TAILNET_ONLY=$TAILNET_ONLY"; do
+for kv in "DAYDREAM_REF=$REF" "DAYDREAM_FUNNEL_PORT=$FPORT" "DAYDREAM_PORT=$PORT" "DAYDREAM_TAILNET_ONLY=$TAILNET_ONLY"; do
     { grep -v "^${kv%%=*}=" "$CONF/deploy.env" || true; printf '%s\n' "$kv"; } > "$CONF/deploy.env.new"
     mv -f "$CONF/deploy.env.new" "$CONF/deploy.env"
 done
@@ -453,31 +466,23 @@ fi
 fi
 
 if [ "$TAILNET_ONLY" = 1 ]; then
-    say "Tailscale serve (tailnet only): $URL -> $LISTEN"
-    # A funnel left on this port from an earlier setup would keep it public: take it down.
-    if printf '%s\n' "$serve_now" | grep -q "Funnel on"; then
-        TS_FUNNEL_SAVED=$SERVE_CMD; SERVE_CMD=funnel
-        ts_funnel --https="$FPORT" off >/dev/null 2>&1 || true
-        SERVE_CMD=$TS_FUNNEL_SAVED
-    fi
-    ts_funnel --bg --https="$FPORT" "http://$LISTEN" || die "tailscale serve failed"
+    say "Checks"
+    code=$(curl -s -o /dev/null -w '%{http_code}' "http://$LISTEN/api/realm" || true)
+    echo "    http://$LISTEN/api/realm without the token: HTTP $code (401 expected)"
+    echo "    tailnet only: no Funnel, no tailscale serve; also http://$DNS:$PORT/"
 else
-    say "Tailscale Funnel: $URL -> $LISTEN"
-    echo "    the first time, tailscale may print a link to allow Funnel for this machine: open it, then come back"
-    if ! ts_funnel --bg --https="$FPORT" "http://$LISTEN"; then
-        [ "$OS" != Darwin ] || echo "    on macOS, Funnel from the command line needs Tailscale's standalone app (tailscale.com/download/mac) or Homebrew's tailscale, not the Mac App Store build" >&2
-        die "tailscale funnel failed"
-    fi
+say "Tailscale Funnel: $URL -> $LISTEN"
+echo "    the first time, tailscale may print a link to allow Funnel for this machine: open it, then come back"
+if ! ts_funnel --bg --https="$FPORT" "http://$LISTEN"; then
+    [ "$OS" != Darwin ] || echo "    on macOS, Funnel from the command line needs Tailscale's standalone app (tailscale.com/download/mac) or Homebrew's tailscale, not the Mac App Store build" >&2
+    die "tailscale funnel failed"
 fi
 
 say "Checks"
 code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/realm" || true)
 echo "    $URL/api/realm without the token: HTTP $code (401 expected)"
-if [ "$TAILNET_ONLY" = 1 ]; then
-    echo "    (only devices on your tailnet reach it)"
-else
-    echo "    (this machine reaches its own name over the tailnet; to see it from outside,"
-    echo "    open $URL on a phone with wifi off)"
+echo "    (this machine reaches its own name over the tailnet; to see it from outside,"
+echo "    open $URL on a phone with wifi off)"
 fi
 
 cat <<DONE

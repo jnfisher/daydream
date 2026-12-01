@@ -66,18 +66,23 @@ ports, and the URL gains `:8443`.
 ## Tailnet only
 
 To reach it only from your own devices on the tailnet, with nothing on the internet, set
-`DAYDREAM_TAILNET_ONLY=1`. The script then runs `tailscale serve` instead of `tailscale funnel`
-(any port is allowed, and Funnel need not be enabled), and remembers the choice for updates:
+`DAYDREAM_TAILNET_ONLY=1`. The script then uses neither Funnel nor `tailscale serve`, so it
+leaves alone anything else the machine already serves on 443. Daydream listens on the
+machine's tailnet address (`tailscale ip -4`) at `DAYDREAM_PORT` (7340), and you open
+`http://<machine>:7340/` from any device on the tailnet. The setting is remembered for updates.
 
 ```sh
-DAYDREAM_TAILNET_ONLY=1 bash funnel.sh                             # https://<machine>.<tailnet>.ts.net/
-DAYDREAM_TAILNET_ONLY=1 DAYDREAM_FUNNEL_PORT=8443 bash funnel.sh   # when 443 is taken
+DAYDREAM_TAILNET_ONLY=1 bash funnel.sh
 ```
 
-Tailscale still adds forwarding headers, so the token is needed here too. Hosted agents
-(Claude.ai or ChatGPT connectors) cannot reach a tailnet-only server; Claude Code on a tailnet
-machine can. The setting is remembered; `DAYDREAM_TAILNET_ONLY=0 bash funnel.sh` puts it back
-on Funnel.
+- It is plain http, but tailnet traffic is encrypted by WireGuard; the browser still says
+  "not secure". The token is still required, as for any address but this machine's loopback.
+- It does not listen on the home network, only on the tailnet address.
+- After a reboot, if Daydream starts before Tailscale has its address, it fails and systemd
+  tries again every 5 seconds until it can listen.
+- Hosted agents (Claude.ai or ChatGPT connectors) cannot reach it; Claude Code on a tailnet
+  machine can.
+- `DAYDREAM_TAILNET_ONLY=0 bash funnel.sh` puts it back on Funnel.
 
 It also runs on a Raspberry Pi with 64-bit Raspberry Pi OS. The build is from source, so the
 first one there is slow (expect the better part of an hour on a Pi 4), and a Pi with less than
