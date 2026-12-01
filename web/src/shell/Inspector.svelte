@@ -11,7 +11,8 @@
   import { ABILITIES } from '../abilities';
   import { api, type Cell, type Row } from '../api';
   import { renderAnsi, toShown } from '../ansi';
-  import { columnsShown, layoutFor, type Field, type Grid, type Layout, type Pick } from '../layouts';
+  import { columnsShown, layoutFor, noteOf, type Field, type Grid, type Layout, type Pick } from '../layouts';
+  import FieldHelp from '../library/FieldHelp.svelte';
   import { kindOf } from './kinds';
   import { keyLabel, recordHref } from './routes';
   import { app, closeInspector, inspect, remember, rowsOf } from './state.svelte';
@@ -104,6 +105,17 @@
   }
 
   const value = (col: string): Cell => shown?.values[col] ?? null;
+
+  /** A room that spawns anything (or caps others' spawns): what it spawns, read in its own chunk. */
+  const spawnsHere = $derived.by(() => {
+    if (!shown || shown.table !== 'Rooms') return false;
+    const v = (c: string) => Number(shown.values[c]) || 0;
+    return v('Max Regen') > 0 || v('Perm NPC') > 0 || v('Max Area') > 0 || v('Type') === 3;
+  });
+  let RoomSpawns = $state<typeof import('../library/RoomSpawns.svelte').default | null>(null);
+  $effect(() => {
+    if (spawnsHere && !RoomSpawns) void import('../library/RoomSpawns.svelte').then((m) => (RoomSpawns = m.default));
+  });
   const text = (v: Cell) => (v === null ? '' : toShown(String(v)));
 
   const set = (col: string) => {
@@ -220,6 +232,12 @@
     {:else if !shown}
       <p class="faint loading">Reading the record…</p>
     {:else}
+      {#if spawnsHere}
+        <section class="spawns" aria-label="What spawns here">
+          <div class="eyebrow">What spawns here</div>
+          {#if RoomSpawns}<RoomSpawns map={Number(top.key[0])} room={Number(top.key[1])} {version} />{:else}<p class="faint">Reading the room…</p>{/if}
+        </section>
+      {/if}
       {#if layout.length > 1}
         <div class="tabs" role="tablist">
           {#each layout as t, i (t.title)}
@@ -231,7 +249,8 @@
         {#if current?.fields}
           <dl>
             {#each entries(current.fields) as { field, lines } (field.col)}
-              <dt title={field.col}>{field.label ?? field.col}</dt>
+              {@const note = noteOf(top.table, field.col)}
+              <dt><span title={field.col}>{field.label ?? field.col}</span>{#if note}<FieldHelp {note} label={field.label ?? field.col} col={field.col} />{/if}</dt>
               {#if lines}
                 <dd class="wide">{flow(lines)}</dd>
               {:else}
@@ -304,7 +323,8 @@
   .tabs { margin: 0; }
   .body { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 5px 12px; margin: 0; font-size: 13px; }
-  dt { color: var(--ink-3); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dt { color: var(--ink-3); font-weight: 700; display: flex; align-items: center; min-width: 0; }
+  dt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   dd { margin: 0; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
   dd.wide { grid-column: 1 / -1; font-weight: 600; white-space: pre-wrap; }
   .none { color: var(--ink-3); font-weight: 600; }
@@ -321,6 +341,7 @@
   .mini.across tbody th { overflow: hidden; text-overflow: ellipsis; }
   .mini.across .ref { max-width: 100%; }
   .terminal { margin: 0; }
+  .spawns { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); container-type: inline-size; }
   .error { color: var(--bad); font-weight: 700; }
   .loading { margin: 0; }
   @media (max-width: 760px) {

@@ -257,6 +257,40 @@ export interface SharedWith {
   some: MessageUser[];
 }
 
+/** A monster a room may spawn (`/api/room-spawns`). */
+export interface SpawnMonster {
+  number: number;
+  name: string;
+  index: number;
+  /** `Game Limit`: how many may be alive at once (0: no limit). */
+  limit: number;
+  /** `Regen Time`: hours a killed one-of-a-kind monster waits to come back. */
+  regen_hours: number;
+  /** Its `Type`. */
+  kind: number;
+  /** How likely one spawn's pick lands on it, 0 to 1 (the pool's only). */
+  chance?: number;
+}
+
+/** What a room spawns (`/api/room-spawns`). */
+export interface RoomSpawns {
+  type: number;
+  group: number;
+  min: number;
+  max: number;
+  regen: number;
+  delay: number;
+  /** Whether it spawns from its group at all. */
+  spawns: boolean;
+  perm: SpawnMonster | null;
+  control: { room: number; name: string; max_area: number } | null;
+  max_area: number;
+  /** How many rooms of its map name it as their Control Room. */
+  controls: number;
+  /** The group's monsters it may spawn, in the order the game walks them. */
+  pool: SpawnMonster[];
+}
+
 /** Where a monster group spawns (`/api/spawns`). */
 export interface Ladder {
   group: number;
@@ -574,6 +608,8 @@ export const api = {
     call<Omit<Row, 'values'> & { values: Row['values'] | null }>('GET', `${t(table)}/row${k(key)}&missing=null`),
   /** Where a monster group spawns: its monsters by Index, and its rooms by Index range. */
   spawns: (group: number) => call<Ladder>('GET', `/api/spawns?group=${group}`),
+  /** What a room spawns: its pool with each monster's chance, its limits. */
+  roomSpawns: (map: number, room: number) => call<RoomSpawns>('GET', `/api/room-spawns?map=${map}&room=${room}`),
   /** The rows of every table that name a record; for a message, what each use reads. */
   references: (table: string, key: Cell[]) =>
     call<References>('GET', `/api/references?table=${encodeURIComponent(table)}&key=${encodeURIComponent(JSON.stringify(key))}`),

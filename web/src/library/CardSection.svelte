@@ -7,11 +7,11 @@
 
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import Info from '@lucide/svelte/icons/info';
   import type { Cell } from '../api';
   import { noteOf, pickFor, targetOf } from '../layouts';
   import CardGrid from './CardGrid.svelte';
   import { shown, type Draft } from './draft.svelte';
+  import FieldHelp from './FieldHelp.svelte';
   import FieldInput from './FieldInput.svelte';
   import GameText from './GameText.svelte';
   import type { ListRow } from './list';
@@ -71,6 +71,8 @@
   const fields = $derived((section.fields ?? []).filter((f) => draft.has(f.col)));
   const strips = $derived(fields.some((f) => f.strip));
   const own = $derived(Number(draft.get('Map Number')) || 0);
+  /** The fields of a room that decide what it spawns. */
+  const SPAWN_FIELDS = ['Type', 'Perm NPC', 'Mon Type', 'Min Index', 'Max Index', 'Max Regen', 'Max Area', 'Control Room', 'Delay'];
   const labelOf = (col: string, label?: string) => (label === undefined || label === '' ? col : label);
 </script>
 
@@ -113,6 +115,8 @@
       <parts.Typed {draft} {rowKey} />
     {:else if section.custom === 'reads'}
       <parts.Reads {draft} {rowKey} {version} />
+    {:else if section.custom === 'roomspawns'}
+      <parts.RoomSpawns map={Number(rowKey[0])} room={Number(rowKey[1])} {version} edited={SPAWN_FIELDS.some((c) => draft.edited(c))} />
     {:else if section.custom === 'shop'}
       <parts.ShopHere {draft} {version} />
     {:else}
@@ -130,9 +134,9 @@
           {@const note = noteOf(table, f.col)}
           {@const values = f.strip ? peers(f.col) : null}
           <div class="frow">
-            <span class="flabel" title={f.col}>
-              {labelOf(f.col, f.label)}
-              {#if note}<span class="i" title={note}><Info size={12} /></span>{/if}
+            <span class="flabel">
+              <span title={f.col}>{labelOf(f.col, f.label)}</span>
+              {#if note}<FieldHelp {note} label={labelOf(f.col, f.label)} col={f.col} />{/if}
             </span>
             <span class="fctl">
               <FieldInput {draft} col={f.col} pick={f.pick} target={targetOf(table, f.col)} map={own} label={labelOf(f.col, f.label)} />
@@ -194,7 +198,6 @@
   .side .frow { grid-template-columns: 7.5rem minmax(0, 1fr) auto; }
   .frow:last-child { border-bottom: 0; }
   .flabel { color: var(--ink-2); font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
-  .i { color: var(--ink-3); display: inline-flex; cursor: help; }
   .fctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .was { color: var(--ink-3); font: 12px var(--font-mono); }
   .note { color: var(--ink-3); font-size: 12px; font-weight: 700; }

@@ -201,6 +201,16 @@ input.switch:disabled { opacity: .5; cursor: default; }
   animation: pop-in .2s var(--pop);
 }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+/* a field's (i) and what it means (library/FieldHelp.svelte) */
+.field-help {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; min-height: 0; padding: 0;
+  margin-left: 2px; vertical-align: middle; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink-3); cursor: help;
+}
+.field-help:hover:not(:disabled), .field-help[data-state='open'] { background: var(--select); color: var(--ink); border-color: transparent; }
+.help-pop { max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; font: 600 13px/1.45 var(--font-ui); }
+.help-pop p { margin: 4px 0 0; white-space: pre-line; }
+.help-head { font-weight: 800; }
+.help-col { margin-left: 8px; font: 600 11px var(--font-mono); color: var(--ink-3); }
 .menu-item {
   display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px;
   border-radius: 10px; border: 0; background: transparent; cursor: pointer; text-align: left;
