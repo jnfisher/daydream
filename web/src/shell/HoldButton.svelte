@@ -14,6 +14,7 @@
     onshort,
     disabled = false,
     ms = 1100,
+    danger = false,
     describedby,
     children,
   }: {
@@ -22,6 +23,8 @@
     onshort?: () => void;
     disabled?: boolean;
     ms?: number;
+    /** It deletes: red, not the rainbow. */
+    danger?: boolean;
     describedby?: string;
     children: Snippet;
   } = $props();
@@ -62,7 +65,7 @@
 
 <button
   type="button"
-  class="btn rainbow hold"
+  class="btn hold {danger ? 'sticker danger' : 'rainbow'}"
   class:holding
   {disabled}
   style:--hold="{ms}ms"
@@ -87,6 +90,8 @@
     position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); pointer-events: none;
     background: color-mix(in srgb, var(--outline) 18%, transparent);
   }
+  .hold.danger:not(:disabled) { background: var(--bad); color: #fff; }
+  .hold.danger .fill { background: color-mix(in srgb, #000 22%, transparent); }
   .holding .fill { transform: scaleX(1); transition: transform var(--hold) linear; }
   .hold > :global(:not(.fill)) { position: relative; }
 </style>

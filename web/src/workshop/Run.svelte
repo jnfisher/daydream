@@ -270,7 +270,7 @@
       {busy ? 'Writing…' : total && fresh ? `${verb} ${total.toLocaleString()} ${noun(total)}` : verb.replace(/ to$/, '')}
     {/snippet}
     {#if big}
-      <HoldButton onfire={() => void apply()} onshort={short} disabled={!fresh || !total || busy} describedby="run-note">{@render words()}</HoldButton>
+      <HoldButton onfire={() => void apply()} onshort={short} disabled={!fresh || !total || busy} describedby="run-note" {danger}>{@render words()}</HoldButton>
       <span class="faint note" class:nudge id="run-note"
         >Hold the button to go on. {total.toLocaleString()} records are too many for Undo: Changes can still put them back until you publish.</span
       >

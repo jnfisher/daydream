@@ -119,7 +119,7 @@
     if (r) list.push({ id: 'redo', label: `Redo: ${r.label}`, icon: Redo2, words: 'redo again', kbd: `${mod} ⇧ Z`, run: () => void redo() });
     list.push({ id: 'worlds', label: 'Open another world…', hint: 'Every game Daydream found on this computer', icon: FolderOpen, words: 'open world game switch picker', run: go('#/worlds') });
     for (const t of THEMES) {
-      if (t.id !== prefs.theme) list.push({ id: `theme-${t.id}`, label: `Theme: ${t.name}`, hint: t.sub, icon: PaletteIcon, words: 'theme dark light night day colors colours', run: () => setTheme(t.id) });
+      if (t.id !== prefs.theme) list.push({ id: `theme-${t.id}`, label: `Theme: ${t.name}`, hint: t.sub, icon: PaletteIcon, words: 'theme dark light mode night day colors colours look', run: () => setTheme(t.id) });
     }
     list.push({ id: 'sound', label: prefs.sound ? 'Turn the little sounds off' : 'Turn the little sounds on', icon: Volume2, words: 'sounds audio mute quiet', run: () => setSound(!prefs.sound) });
     return list;
@@ -137,6 +137,9 @@
 
   const matches = (c: Cmd) => words.every((w) => `${c.label} ${c.words}`.toLowerCase().includes(w));
   const shownCommands = $derived(words.length ? commands.filter(matches) : commands.slice(0, 4));
+  /** A search that names a command by one of its own words ("dark", "theme", "undo") lists the
+   * commands before the records whose names merely hold the word. */
+  const commandsFirst = $derived(words.length > 0 && shownCommands.some((c) => words.every((w) => c.words.split(' ').includes(w))));
   const shownPlaces = $derived(words.length ? destinations.filter(matches).slice(0, 8) : destinations.slice(0, PLACES.length));
   const shownTools = $derived(words.length ? named(words.join(' ')).slice(0, 5) : []);
   const recent = $derived(words.length ? [] : app.recent.slice(0, 5));
@@ -196,6 +199,23 @@
   }
 </script>
 
+{#snippet commandGroup()}
+  {#if shownCommands.length}
+    <Command.Group value="commands">
+      <Command.GroupHeading class="grp eyebrow">Commands</Command.GroupHeading>
+      <Command.GroupItems>
+        {#each shownCommands as c (c.id)}
+          <Command.Item value={`cmd:${c.id}`} class="opt" onSelect={() => run(c)}>
+            <span class="tile"><c.icon size={16} /></span>
+            <span class="txt"><span class="nm">{c.label}</span>{#if c.hint}<span class="sub">{c.hint}</span>{/if}</span>
+            {#if c.kbd}<span class="end"><span class="kbd">{c.kbd}</span></span>{/if}
+          </Command.Item>
+        {/each}
+      </Command.GroupItems>
+    </Command.Group>
+  {/if}
+{/snippet}
+
 <Dialog.Root bind:open={app.paletteOpen} onOpenChange={(o) => { if (!o) query = ''; }}>
   <Dialog.Portal>
     <Dialog.Overlay class="scrim" />
@@ -224,6 +244,7 @@
                 </Command.GroupItems>
               </Command.Group>
             {/if}
+            {#if commandsFirst}{@render commandGroup()}{/if}
             {#if hits.length}
               <Command.Group value="records">
                 <Command.GroupHeading class="grp eyebrow">Records</Command.GroupHeading>
@@ -241,20 +262,7 @@
             {:else if searching}
               <div class="grp eyebrow">Searching the records…</div>
             {/if}
-            {#if shownCommands.length}
-              <Command.Group value="commands">
-                <Command.GroupHeading class="grp eyebrow">Commands</Command.GroupHeading>
-                <Command.GroupItems>
-                  {#each shownCommands as c (c.id)}
-                    <Command.Item value={`cmd:${c.id}`} class="opt" onSelect={() => run(c)}>
-                      <span class="tile"><c.icon size={16} /></span>
-                      <span class="txt"><span class="nm">{c.label}</span>{#if c.hint}<span class="sub">{c.hint}</span>{/if}</span>
-                      {#if c.kbd}<span class="end"><span class="kbd">{c.kbd}</span></span>{/if}
-                    </Command.Item>
-                  {/each}
-                </Command.GroupItems>
-              </Command.Group>
-            {/if}
+            {#if !commandsFirst}{@render commandGroup()}{/if}
             {#if shownTools.length}
               <Command.Group value="tools">
                 <Command.GroupHeading class="grp eyebrow">Workshop</Command.GroupHeading>

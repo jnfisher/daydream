@@ -209,6 +209,14 @@
 
   /** Whether the hint fits along the bottom, between the map's edge and the overview. */
   const roomy = $derived(width - card >= 900);
+  /** Build mode's buttons for when there is no keyboard: direction, arrow, words. */
+  const PAD: [number, string, string][] = [
+    [5, '↖', 'northwest'], [0, '↑', 'north'], [4, '↗', 'northeast'],
+    [3, '←', 'west'], [2, '→', 'east'],
+    [7, '↙', 'southwest'], [1, '↓', 'south'], [6, '↘', 'southeast'],
+    [8, 'U', 'up'], [9, 'D', 'down'],
+  ];
+  const DIRS_AREA = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'u', 'd'];
   /** Whether the colourings fit along the top beside the tools (else they are under Show alone, as on a small screen). */
   const wideTop = $derived(width - card >= 1000);
   /** How many of the legend's colours show before "more" (none on a phone: they would cover the map). */
@@ -538,7 +546,7 @@
     // the room selected is where Build mode goes back to when an undo takes its rooms away
     if (on && selected) visited = [...visited.filter((v) => v !== selected!.room), selected.room].slice(-50);
     if (on && !selected && scene?.layout) choose(scene.start, 'centre', false);
-    live = on ? 'Build mode: the arrow keys dig, join and walk.' : 'Build mode off.';
+    live = on ? (roomy ? 'Build mode: the arrow keys dig, join and walk.' : 'Build mode: the arrows dig, join and walk.') : 'Build mode off.';
     sfx('toggle');
   }
 
@@ -1826,6 +1834,16 @@
     <WorldView bind:this={worldView} {maps} {names} {links} current={map} pal={themePal} onopen={fromWorld} onclose={closeWorld} />
   {/if}
 
+  {#if building && !roomy && !stamping && !picking}
+    <!-- no keyboard to hand (a phone, a narrow window): the arrow keys as buttons -->
+    <div class="float dig-pad glass" role="group" aria-label="Dig, join or walk">
+      {#each PAD as [d, glyph, word] (d)}
+        <button type="button" class="pad-btn" style:grid-area={DIRS_AREA[d]} aria-label={word} title={word} onclick={() => build(d, takeCount())}>{glyph}</button>
+      {/each}
+      <button type="button" class="pad-btn name" style:grid-area="c" disabled={!selected} onclick={() => void startNaming()} aria-label="Name the room" title="Name the room">Aa</button>
+    </div>
+  {/if}
+
   {#if roomy && !walking}
     <div class="float hint map-hint glass" aria-hidden="true">
       {#if note}
@@ -2015,6 +2033,12 @@
     .overview { width: auto; }
     .mini { display: none; }
   }
+  .dig-pad {
+    right: 12px; bottom: 84px; display: grid; gap: 5px; padding: 8px; border-radius: 18px;
+    grid-template-areas: "nw n ne u" "w c e ." "sw s se d"; grid-template-columns: repeat(4, 42px); grid-template-rows: repeat(3, 42px);
+  }
+  .pad-btn { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 12px; font: 800 18px/1 var(--font-ui); touch-action: manipulation; }
+  .pad-btn.name { font-size: 13px; }
   /* walking on a phone: the tools make way for the map (the walk's panel goes back to editing) */
   @media (max-width: 760px) {
     .walking .build-btn { display: none; }
