@@ -91,12 +91,14 @@ export class Draft {
     return !!this.row && col in this.edits && this.typed(col) !== shown(this.row.values[col]);
   }
 
-  /** The edited columns, as the server takes them. */
+  /** The edited columns, as the server takes them: a blank number as 0. */
   changed(): Record<string, Cell> {
     const out: Record<string, Cell> = {};
     if (!this.row) return out;
     for (const [col, typed] of Object.entries(this.edits)) {
-      if (typed !== shown(this.row.values[col])) out[col] = toWire(typed);
+      if (typed === shown(this.row.values[col])) continue;
+      // a blank number is 0, as get() reads it (the server takes no empty number)
+      out[col] = this.isNumber(col) ? (typed.trim() === '' ? 0 : typed) : toWire(typed);
     }
     return out;
   }

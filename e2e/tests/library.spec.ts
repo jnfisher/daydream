@@ -169,3 +169,21 @@ test('a record the world lacks says so', async ({ app, page }) => {
   await app.goto('#/items/1');
   await expect(page.getByText('There is no item 1 in this world.')).toBeVisible();
 });
+
+test('a number field left blank saves as 0', async ({ app, api }) => {
+  const card = await app.record('Items', [14]);
+  await card.set('AC', '');
+  await card.save();
+  expect((await api.row('Items', [14])).values['AC']).toBe(0);
+});
+
+test("a field's problem shows under it, clear of the strip beside it", async ({ app }) => {
+  const card = await app.record('Items', [14]);
+  await card.set('AC', 'abc');
+  const why = app.page.getByRole('status').filter({ hasText: 'Not a number.' });
+  await expect(why).toBeVisible();
+  const input = (await card.field('AC').boundingBox())!;
+  const reason = (await why.boundingBox())!;
+  expect(reason.y).toBeGreaterThanOrEqual(input.y + input.height - 1);
+  expect(reason.x + reason.width).toBeLessThanOrEqual(input.x + 160);
+});
