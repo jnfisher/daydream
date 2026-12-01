@@ -340,8 +340,10 @@ const ROOMS: CardDef = {
   tags: (get) => [label(ROOM_TYPE, get('Type'))],
   sections: [
     // a room is what it looks like and where it leads: those first, the rest beside them; a
-    // shop's room leads with its shop, which is what players come to it for
-    { id: 'shop', title: 'The shop here', custom: 'shop', when: (get) => num(get('Shop Number')) > 0 },
+    // shop's room leads with its shop, which is what players come to it for (the game opens a
+    // room's shop only when its Type is Shop: many stock rooms of other types keep a Shop
+    // number that nothing reads)
+    { id: 'shop', title: 'The shop here', custom: 'shop', when: (get) => num(get('Type')) === 1 && num(get('Shop Number')) > 0 },
     { id: 'see', title: 'What players see', text: { cols: range(0, 6).map((n) => `Desc ${n}`), label: 'look' } },
     { id: 'typed', title: 'What players can type here', hint: 'as the game reads it', custom: 'typed' },
     {

@@ -8,7 +8,7 @@
 <script lang="ts">
   import Store from '@lucide/svelte/icons/store';
   import { api, type Cell } from '../api';
-  import { ROOM_TYPE, SHOP_TYPE } from '../layouts';
+  import { SHOP_TYPE } from '../layouts';
   import { recordHref } from '../shell/routes';
   import { messageOf } from '../shell/toasts.svelte';
   import type { Draft } from './draft.svelte';
@@ -57,8 +57,6 @@
     Array.from({ length: 20 }, (_, i) => ({ item: num(get(`Item ${i}`)), normal: num(get(`Normal ${i}`)), max: num(get(`Max ${i}`)) })).filter((s) => s.item > 0),
   );
   const name = $derived(nameOf('Shops', [shop]));
-  /** The game opens a room's shop only when the room's Type is Shop. */
-  const roomType = $derived(num(draft.get('Type')));
 </script>
 
 <div class="shop-here">
@@ -66,9 +64,6 @@
     <RefChip table="Shops" key={[shop]} />
     <a class="btn sm" href={recordHref('Shops', [shop])} title="Open shop {shop}'s own card, to change what it sells"><Store size={14} /> Open the shop</a>
   </div>
-  {#if roomType !== 1}
-    <p class="warn">The room's type is {ROOM_TYPE[roomType] ?? roomType}, not Shop, so players here do not see this shop.</p>
-  {/if}
   {#if error}
     <p class="faint">{error}</p>
   {:else if values === undefined}
@@ -85,7 +80,7 @@
         {#each stock as s, i (i)}
           <li>
             <RefChip table="Items" key={[s.item]} compact />
-            <span class="qty" title="It keeps {s.normal} in stock, and holds {s.max} at most">{s.normal}{s.max !== s.normal ? ` of ${s.max}` : ''}</span>
+            <span class="qty" title="It keeps {s.normal} in stock, and holds {s.max} at most">×{s.normal}{s.max !== s.normal ? ` of ${s.max}` : ''}</span>
           </li>
         {/each}
       </ul>
@@ -102,7 +97,6 @@
   .only { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
   .bad { margin: 0; color: var(--bad); font-weight: 700; }
   .faint { margin: 0; }
-  .warn { margin: 0; color: var(--warn); font-weight: 700; }
   .stock { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
   .stock li { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
   .qty { font: 600 12px/1 var(--font-mono); color: var(--ink-2); }
