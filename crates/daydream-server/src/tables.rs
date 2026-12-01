@@ -134,7 +134,19 @@ pub(crate) async fn rows(
     blocking(move || {
         let t = record_table(&table)?;
         let realm = Realm::open(&s.realm_dir()?)?;
-        let (_, rows) = rows::load(&realm, t)?;
+        // only the columns the list shows or picks by: a big table's list decodes a few
+        let asked = [&q.columns, &q.nonzero, &q.matching];
+        let wanted: Vec<&str> = rows::TITLE_COLUMNS
+            .iter()
+            .copied()
+            .chain(
+                asked
+                    .iter()
+                    .flat_map(|l| l.as_deref().unwrap_or("").split(','))
+                    .filter(|c| !c.is_empty()),
+            )
+            .collect();
+        let (_, rows) = rows::load_columns(&realm, t, &wanted)?;
         let index = index_columns(t);
         let title = rows::TITLE_COLUMNS.iter().find_map(|c| rows.position(c));
         let positions = |list: Option<&str>| {
@@ -210,7 +222,7 @@ pub(crate) async fn row(
         let t = record_table(&table)?;
         let key = parse_key(t, &q.key)?;
         let realm = Realm::open(&s.realm_dir()?)?;
-        let (_, rows) = rows::load(&realm, t)?;
+        let (_, rows) = rows::load_row(&realm, t, &key)?;
         let Some(row) = find_row(&rows, &index_columns(t), &key) else {
             if q.missing.as_deref() == Some("null") {
                 return Ok(Json(json!({
