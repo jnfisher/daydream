@@ -617,8 +617,10 @@ export const api = {
   spawnRuns: () => call<{ runs: SpawnRun[] }>('GET', '/api/reports/room-indexes'),
   /** Spelling leaves a word alone from now on (or, with `accept` false, checks it again). */
   acceptWord: (word: string, accept = true) => call<{ words: string[] }>('POST', '/api/checks/words', { word, accept }, true),
-  save: (table: string, key: Cell[], values: Record<string, Cell>) =>
-    call<Report>('PUT', `${t(table)}/row${k(key)}`, { values }),
+  /** `expect`: what the editor saw in each column it changed; a record changed since
+   * (another tab, an agent) answers 409 and nothing is written. */
+  save: (table: string, key: Cell[], values: Record<string, Cell>, expect?: Record<string, Cell>) =>
+    call<Report>('PUT', `${t(table)}/row${k(key)}`, expect ? { values, expect } : { values }),
   insert: (table: string, values: Record<string, Cell>) =>
     call<Report>('POST', `${t(table)}/row`, { values }),
   remove: (table: string, key: Cell[]) => call<Report>('DELETE', `${t(table)}/row${k(key)}`),
