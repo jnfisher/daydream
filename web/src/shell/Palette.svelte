@@ -270,7 +270,7 @@
                   {#each shownTools as t (t.id)}
                     <Command.Item value={`tool:${t.id}`} class="opt" onSelect={() => openTool(t)}>
                       <span class="tile"><Wrench size={16} /></span>
-                      <span class="txt"><span class="nm">{t.name}</span><span class="sub">{t.was.length ? `In NMR: ${t.was.join(', ')}` : t.about}</span></span>
+                      <span class="txt"><span class="nm">{t.name}</span><span class="sub">{t.was.length ? `Also called: ${t.was.join(', ')}` : t.about}</span></span>
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>

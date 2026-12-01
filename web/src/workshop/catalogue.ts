@@ -89,8 +89,8 @@ export const GROUPS: Group[] = [
     title: 'Import and export',
     about: 'Files in and out of Daydream.',
     tools: [
-      { id: 'mme', name: 'Export for MME', about: 'The data file MMUD Explorer reads: the same fields as NMR’s export, nothing more.', was: ['Export to MMUD Explorer'], tone: 'sky', icon: 'download', words: 'mmud explorer' },
-      { id: 'nmr', name: 'Nightmare Redux database', about: 'Bring records in from an NMR export (.mdb or .json), all of them or a range.', was: ['Import Records', 'Database Importer'], tone: 'sky', icon: 'database', words: 'mdb import' },
+      { id: 'mme', name: 'Export for MME', about: 'The data file MMUD Explorer reads: the fields it shows players, nothing more.', was: ['Export to MMUD Explorer'], tone: 'sky', icon: 'download', words: 'mmud explorer' },
+      { id: 'nmr', name: 'Database export', about: 'Bring records in from an exported database (.mdb or .json), all of them or a range.', was: ['Import Records', 'Database Importer'], tone: 'sky', icon: 'database', words: 'mdb json access import' },
       { id: 'wcc', name: 'WCC files', about: 'Write the world’s edits into a folder of WCC .DAT files by hand.', was: [], tone: 'sky', icon: 'drive', words: 'dat btrieve worldgroup write' },
       { id: 'silvermere', name: 'silvermere database', about: 'Write the world into a silvermere server’s database, or read it back.', was: [], tone: 'sky', icon: 'server', words: 'export import' },
       { id: 'update', name: 'Update files', about: 'Built for you when you publish to Worldgroup or MBBSEmu.', was: ['Compile Update File', 'Compile Full Update File', 'Compile Blank Update File'], tone: 'sky', icon: 'file', href: '#/publish', words: 'publish' },
