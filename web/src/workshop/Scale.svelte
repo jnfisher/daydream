@@ -108,7 +108,7 @@
     <input class="num" inputmode="numeric" aria-label="The most it may be" disabled={!capOn} bind:value={cap} />
   </div>
   <p class="hint">
-    Values are rounded as NMR rounds them (halves to even) and held inside what the field can store.
+    Values are rounded halves to even and held inside what the field can store.
     {#if table === 'Monsters' && field === 'Experience'}A monster gives its Experience times its Exp Multiplier, so this scales what it gives.{/if}
   </p>
 </div>

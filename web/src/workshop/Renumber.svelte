@@ -218,7 +218,7 @@
       <input type="checkbox" bind:checked={users} /> Players follow too
     </label>
     <p class="hint">
-      What players carry, wear and know, their class and race, and where they stand. NMR's changer leaves players alone. New numbers must be free; the preview
+      What players carry, wear and know, their class and race, and where they stand. Leave it off to leave players alone. New numbers must be free; the preview
       says which are not.
     </p>
   {:else}

@@ -134,7 +134,7 @@
         <div class="words">
           <h1>{t.name}</h1>
           <p>{t.about}</p>
-          {#if t.was.length}<p class="was">In NMR: {#each t.was as w (w)}<span>{w}</span>{/each}</p>{/if}
+          {#if t.was.length}<p class="was">Also called: {#each t.was as w (w)}<span>{w}</span>{/each}</p>{/if}
         </div>
       </div>
     </header>
@@ -188,7 +188,7 @@
         </div>
         <label class="find">
           <Search size={16} />
-          <input type="search" placeholder="Find a tool. NMR’s names work too." aria-label="Find a tool" bind:value={q} />
+          <input type="search" placeholder="Find a tool. Older names work too." aria-label="Find a tool" bind:value={q} />
         </label>
       </div>
     </header>
@@ -208,7 +208,7 @@
               <div class="tcard later">
                 <span class="top"><span class="ic tone-{t.tone}">{@render icon(t, 17)}</span><b>{t.name}</b><span class="pill">later</span></span>
                 <p>{t.about}</p>
-                {#if t.was.length}<span class="was">In NMR: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
+                {#if t.was.length}<span class="was">Also called: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
               </div>
             {:else}
               <a class="tcard" href={toolHref(t)}>
@@ -217,7 +217,7 @@
                   {#if t.href}<ArrowRight size={15} class="away" />{/if}
                 </span>
                 <p>{t.about}</p>
-                {#if t.was.length}<span class="was">In NMR: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
+                {#if t.was.length}<span class="was">Also called: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
               </a>
             {/if}
           {/each}
@@ -227,12 +227,6 @@
       <p class="none">No tool goes by “{q.trim()}”. Try a word from what it does, such as <b>experience</b>, <b>shops</b> or <b>rooms</b>.</p>
     {/each}
 
-    {#if !q.trim()}
-      <section class="grp">
-        <div class="grp-h"><h2>Retired</h2><span>Not needed in a web page.</span></div>
-        <p class="retired">Cascade, Close All, Minimize All, Restore All and UnDock from NMR’s Window menu: every place is its own page now, and records open beside whatever you are doing.</p>
-      </section>
-    {/if}
   {/if}
 </div>
 
@@ -279,8 +273,7 @@
   .tone-teal { background: var(--teal-2); color: var(--teal-ink); }
   .tone-plain { background: var(--surface-3); color: var(--ink-2); }
   .tone-bad { background: var(--bad-bg); color: var(--bad); }
-  .none, .retired { color: var(--ink-2); font-weight: 700; font-size: 13px; margin: 26px 0 0; }
-  .retired { margin: 0; }
+  .none { color: var(--ink-2); font-weight: 700; font-size: 13px; margin: 26px 0 0; }
   .tool-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
   .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--ink-3); }
   .crumbs a { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); text-decoration: none; border-radius: 8px; padding: 2px 4px; }

@@ -47,8 +47,8 @@
     stats: "Paste a capture of the character's stat output (or MMUD Explorer's Copy Only Stats). Class, race, level, exp, lives, CP, HP, mana and the six stats are read into the card.",
     items: "Paste a capture of the game's inventory (i). Items, keys, worn items and coins are read into the card. The worn list is replaced either way when the capture names places.",
     spells: "Paste a capture of the game's spellbook (spells). The spells are read into the card's spellbook.",
-    import: "Paste a character exported from NMR's or Daydream's user editor. What you tick below is read into the card.",
-    export: "NMR's character export of the saved record, to import into another user, here or in NMR.",
+    import: "Paste an exported character. What you tick below is read into the card.",
+    export: "The saved record as character text, to import into another user, here or in another realm.",
     revive: 'HP and mana back to full, and, as you choose, their lives, the spells on them and where they stand. It is written at once; Undo takes it back.',
     copy: 'This user, as saved, onto another BBS name: a new one, or one already here (which keeps its own first name). Limited items, gangs and the like follow unpredictably, so it is really for moving a character between BBS accounts.',
   };

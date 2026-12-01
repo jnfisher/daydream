@@ -1653,7 +1653,7 @@
           </div>
           <div class="menu-sep"></div>
           <a class="menu-item" href="#/map-classic/{map || 1}{selected ? `/${selected.room}` : ''}">
-            <span>The old map<span class="sub">NMR's 41 by 41 grid, with its room digger</span></span>
+            <span>The old map<span class="sub">A 41 by 41 grid, with its room digger</span></span>
           </a>
         </Popover.Content>
       </Popover.Portal>
