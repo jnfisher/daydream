@@ -4,12 +4,13 @@
 # 443 is left alone). Daydream listens on this machine's tailnet address at port 7340, and
 # you open http://<machine>:7340/ from any device on the tailnet. See docs/deploy-tailnet.md.
 #
-# This is funnel.sh with DAYDREAM_TAILNET_ONLY=1: the same build from source, realm, access
-# token, user service and updates, and the same settings (DAYDREAM_PORT, DAYDREAM_REF, ...).
+# This is funnel.sh with DAYDREAM_TAILNET_ONLY=1: the same realm, access token, user service
+# and updates, and the same settings (DAYDREAM_PORT, ...). It installs the latest GitHub
+# release's binary rather than building (DAYDREAM_INSTALL=source builds from source).
 # The choice is remembered, and setup installs `daydream-tailnet` for later runs:
 #
 #   tailnet.sh                  set up, or redo the whole setup
-#   daydream-tailnet update     pull, rebuild and restart when main moved
+#   daydream-tailnet update     install and restart when there is a newer release
 #   daydream-tailnet auto-update on|off
 #   daydream-tailnet off        stop the service and auto-update (realm and token stay)
 set -euo pipefail

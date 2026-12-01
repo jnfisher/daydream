@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "daydream"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "daydream-nmr",
  "daydream-silvermere",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-nmr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "datacraft-jet",
  "daydream-store",
@@ -522,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "daydream-mcp",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-silvermere"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "daydream-store",
  "daydream-types",
@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "daydream-types",
  "daydream-wcc",
@@ -576,7 +576,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitflags",
  "jiff",
@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "daydream-wcc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "daydream-types",
  "jiff",

@@ -6,23 +6,32 @@ Nothing goes on the internet. If you don't use Tailscale, run `daydream serve` y
 put Daydream on the internet for hosted agents, see [deploy-funnel.md](deploy-funnel.md).
 
 [`tools/deploy/tailnet.sh`](../tools/deploy/tailnet.sh) is [`funnel.sh`](../tools/deploy/funnel.sh)
-with `DAYDREAM_TAILNET_ONLY=1`, so it sets up the same things, as your own user: Daydream built
-from source, the stock 1.11p world as a realm, an access token in `~/.config/daydream/env`,
+with `DAYDREAM_TAILNET_ONLY=1`, so it sets up the same things, as your own user: the daydream
+binary from the latest [GitHub release](https://github.com/jnfisher/daydream/releases) (checked
+against its `SHA256SUMS`), the stock 1.11p world as a realm, an access token in `~/.config/daydream/env`,
 and `daydream serve` as a user service that keeps running after you log out and after a
 reboot. What it does differently:
 
 - no Funnel and no `tailscale serve`, so anything else the machine already serves (on 443 or
   elsewhere) is left alone;
 - Daydream listens on the machine's tailnet address (`tailscale ip -4`) at port 7340
-  (`DAYDREAM_PORT` to change it), not on the home network.
+  (`DAYDREAM_PORT` to change it), not on the home network;
+- it installs a release rather than building from source, so it takes a minute, needs no
+  compiler, and updates when a new release is published (not on every commit to main).
+  `DAYDREAM_INSTALL=source` builds from source instead (`DAYDREAM_REF` picks the branch);
+  `DAYDREAM_RELEASE=v0.2.0` holds it at one release. Both are remembered.
+
+Releases are built for Linux on x86_64 and arm64 (static, so any distribution) and for macOS.
 
 ## What you need
 
-- Linux with systemd, `git`, `curl` and a C compiler (Debian, Ubuntu, Raspberry Pi OS:
-  `sudo apt install git curl build-essential`); or macOS with `xcode-select --install`.
+- Linux with systemd and `curl`, or macOS.
 - Tailscale installed and logged in, with MagicDNS on.
-- On a Raspberry Pi: the 64-bit Raspberry Pi OS (`uname -m` says `aarch64`). The first build
-  is slow, the better part of an hour on a Pi 4, and a Pi with less than 4 GB may need more swap.
+- On a Raspberry Pi: the 64-bit Raspberry Pi OS (`uname -m` says `aarch64`); there is no
+  32-bit release.
+- Only with `DAYDREAM_INSTALL=source`: `git` and a C compiler
+  (`sudo apt install git build-essential`, or `xcode-select --install`). A source build on a
+  Pi 4 takes the better part of an hour.
 
 ## Install
 
@@ -50,7 +59,7 @@ says "not secure". Claude Code on a tailnet machine reaches the MCP server at
 ## Update, stop
 
 ```sh
-daydream-tailnet update            # rebuild and restart when main has moved
+daydream-tailnet update            # install and restart when there is a newer release
 daydream-tailnet auto-update on    # check every 15 minutes (off to stop)
 daydream-tailnet off               # stop the service; the realm and the token stay
 journalctl --user -u daydream      # logs (macOS: ~/Library/Logs/daydream/serve.log)

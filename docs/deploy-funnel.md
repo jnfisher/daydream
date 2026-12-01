@@ -117,6 +117,8 @@ DAYDREAM_REF=some-branch bash funnel.sh   # build a branch (remembered for later
                                           # DAYDREAM_REF=main bash funnel.sh goes back
 DAYDREAM_RESET_REALM=1 bash funnel.sh     # back to the stock world (the old realm is moved aside)
 DAYDREAM_NEW_TOKEN=1 bash funnel.sh       # new token: every browser and connector needs it again
+DAYDREAM_INSTALL=release bash funnel.sh   # the latest GitHub release's binary, no build (updates
+                                          # then follow releases, not main); =source goes back
 daydream-funnel off                       # stop the funnel, the service and auto-update
 ```
 
