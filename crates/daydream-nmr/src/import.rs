@@ -43,7 +43,7 @@ use daydream_types::records::{Layout, LayoutSet};
 use daydream_wcc::tables::Table;
 
 use crate::data::{NmrData, NmrRows};
-use crate::export::{key_text, row_of, sort_by_index};
+use crate::export::{cells_of, key_text, row_of, sort_by_index};
 use crate::schema::{
     self, NmrTable, Source, Value, ValueError, Vb, gather, layout_of, read_unsigned, scatter,
     write_unsigned,
@@ -184,8 +184,7 @@ pub fn delete(
             let db = WbtrvDb::open_read_only(&file.path)?;
             for (id, mut raw) in db.records()? {
                 raw.resize(layout.len.max(raw.len()), 0);
-                let row = row_of(t, layout, &raw);
-                let key = key_of(index_cols.iter().map(|&i| row[i].clone()));
+                let key = key_of(cells_of(t, layout, &raw, &index_cols).into_iter());
                 if let Some(&i) = wanted.get(&key) {
                     found[i] = true;
                     doomed.push(id);
@@ -341,17 +340,29 @@ fn import_table(
             table: t.name.to_string(),
         });
     }
-    let mut existing: HashMap<Vec<KeyPart>, (usize, i64, Vec<u8>, usize)> = HashMap::new();
+    // only each record's key and where it is: its bytes are read again when a row is its,
+    // so an import of one row into a big file holds one record, not the file
+    let mut existing: HashMap<Vec<KeyPart>, (usize, i64)> = HashMap::new();
+    let mut readers = Vec::with_capacity(targets.len());
     for (fi, target) in targets.iter().enumerate() {
         let db = WbtrvDb::open_read_only(&target.path)?;
-        for (id, mut raw) in db.records()? {
+        db.each_record(|id, mut raw| {
+            raw.resize(layout.len.max(raw.len()), 0);
+            let key = key_of(cells_of(t, layout, &raw, &index_cols).into_iter());
+            existing.entry(key).or_insert((fi, id));
+            Ok::<_, ImportError>(())
+        })?;
+        readers.push(db);
+    }
+    // a record's bytes padded to the layout, and how long it is stored
+    let bytes_of =
+        |targets: &[Target], fi: usize, id: i64| -> Result<(Vec<u8>, usize), ImportError> {
+            let db = targets[fi].db.as_ref().unwrap_or(&readers[fi]);
+            let mut raw = db.get(id)?.unwrap_or_default();
             let stored_len = raw.len();
             raw.resize(layout.len.max(raw.len()), 0);
-            let row = row_of(t, layout, &raw);
-            let key = key_of(index_cols.iter().map(|&i| row[i].clone()));
-            existing.entry(key).or_insert((fi, id, raw, stored_len));
-        }
-    }
+            Ok((raw, stored_len))
+        };
 
     let ordered;
     let rows: &[Vec<Value>] = if opts.like_nmr {
@@ -431,12 +442,13 @@ fn import_table(
             parts.push((num(index_cols[0]), num(index_cols[1])));
         }
         let (fi, id, before, stored_len) = match existing.get(&key) {
-            Some((fi, id, raw, len)) => {
+            Some(&(fi, id)) => {
                 if opts.skip_existing {
                     report.skipped += 1;
                     continue;
                 }
-                (*fi, Some(*id), raw.clone(), *len)
+                let (raw, len) = bytes_of(&targets, fi, id)?;
+                (fi, Some(id), raw, len)
             }
             None => {
                 // NMR clears the buffer for a new room only
@@ -490,7 +502,7 @@ fn import_table(
                     report.updated += 1;
                 } else {
                     report.inserted += 1;
-                    existing.insert(key, (fi, new_id, record, image.len()));
+                    existing.insert(key, (fi, new_id));
                 }
             }
             Err(e) => report.errors.push(format!("{} row {}: {e}", t.name, n + 1)),
@@ -508,7 +520,7 @@ fn import_table(
 /// otherwise every part past the highest part the file has of its number goes.
 fn drop_extra_parts(
     targets: &mut [Target],
-    existing: &HashMap<Vec<KeyPart>, (usize, i64, Vec<u8>, usize)>,
+    existing: &HashMap<Vec<KeyPart>, (usize, i64)>,
     parts: &[(i64, i64)],
     opts: &ImportOptions,
     report: &mut TableReport,
@@ -537,12 +549,12 @@ fn drop_extra_parts(
     for (number, part) in last {
         if opts.like_nmr {
             let mut p = part + 1;
-            while let Some((fi, id, ..)) = existing.get(&key(number, p)) {
+            while let Some((fi, id)) = existing.get(&key(number, p)) {
                 doomed.push((*fi, *id));
                 p += 1;
             }
         } else {
-            for (k, (fi, id, ..)) in existing {
+            for (k, (fi, id)) in existing {
                 if let [KeyPart::Number(n), KeyPart::Number(p)] = k.as_slice()
                     && *n == number
                     && *p > part

@@ -408,6 +408,24 @@ impl WbtrvDb {
         self.page(0, i64::MAX)
     }
 
+    /// Calls `f` with each record's id and bytes, in physical order, holding one record at a
+    /// time: [`records`](Self::records) for a scan of a big file that keeps few of them.
+    pub fn each_record<E: From<StoreError>>(
+        &self,
+        mut f: impl FnMut(i64, Vec<u8>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let sql = sql_err(&self.path);
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT id, data FROM data_t ORDER BY id")
+            .map_err(sql)?;
+        let mut rows = stmt.query([]).map_err(sql)?;
+        while let Some(r) = rows.next().map_err(sql)? {
+            f(r.get(0).map_err(sql)?, r.get(1).map_err(sql)?)?;
+        }
+        Ok(())
+    }
+
     /// Up to `limit` records with an id above `after`, in physical order.
     pub fn page(&self, after: i64, limit: i64) -> Result<Vec<(i64, Vec<u8>)>, StoreError> {
         let sql = sql_err(&self.path);

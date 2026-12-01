@@ -221,3 +221,54 @@ fn like_nmr_trims_text_and_builds_new_records_from_the_one_before() {
     let span = unknown.offset..unknown.offset + unknown.size;
     assert_eq!(&added[span.clone()], &last[span]);
 }
+
+#[test]
+fn one_row_and_a_few_columns_read_as_the_whole_table_does() {
+    use daydream_nmr::{export::export_columns, export_table, rows};
+    let dir = tempfile::tempdir().unwrap();
+    random_realm(dir.path(), 30, 9);
+    let realm = Realm::open(dir.path()).unwrap();
+    let layout = daydream_nmr::layout_of_realm(&realm);
+    for t in rows::record_tables() {
+        let all = export_table(&realm, t, layout).unwrap();
+        let index = rows::index_columns(t);
+        // each row by its key, decoding only the keys of the others
+        for row in &all.rows {
+            let key = rows::key_of_row(&all, row, &index);
+            let (_, one) = rows::load_row(&realm, t, &key).unwrap();
+            assert_eq!(
+                rows::find_row(&one, &index, &key),
+                rows::find_row(&all, &index, &key),
+                "{} {key:?}",
+                t.name
+            );
+        }
+        let (_, none) = rows::load_row(
+            &realm,
+            t,
+            &[Value::Long(-77), Value::Long(-77)][..index.len()],
+        )
+        .unwrap();
+        assert!(none.rows.is_empty(), "{}", t.name);
+        // the last two columns, in the whole table's order, keyed as it is
+        let picked: Vec<&str> = all
+            .columns
+            .iter()
+            .rev()
+            .take(2)
+            .map(String::as_str)
+            .collect();
+        let some = export_columns(&realm, t, layout, &picked).unwrap();
+        assert_eq!(some.rows.len(), all.rows.len(), "{}", t.name);
+        for (a, b) in all.rows.iter().zip(&some.rows) {
+            for c in &some.columns {
+                assert_eq!(
+                    a[all.position(c).unwrap()],
+                    b[some.position(c).unwrap()],
+                    "{} {c}",
+                    t.name
+                );
+            }
+        }
+    }
+}
