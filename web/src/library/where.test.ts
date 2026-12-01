@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { family, groupReferences, type Reference } from './where.ts';
+import { family, groupReferences, stillNamedBy, type Reference } from './where.ts';
 
 const counted = (table: string, n: number) => `${n} ${table.toLowerCase().replace(/s$/, '')}${n === 1 ? '' : 's'}`;
 const ref = (table: string, key: (number | string)[], column: string | null, title = 'x', by = column ?? 'spawns it'): Reference => ({
@@ -79,4 +79,19 @@ test('scripts that name the record, each block once with every line', () => {
     ['Linked to from 1 textblock', 'Named in the scripts of 1 textblock'],
   );
   assert.deepEqual(groups[1]!.rows[0]!.by, ['line 1: message 9', 'line 4: message 9']);
+});
+
+test('what still names a record about to be deleted', () => {
+  const counted = (t: string, n: number) => `${n} ${t.toLowerCase()}`;
+  const ref = (table: string, key: (number | string)[], column: string | null): Reference => ({ table, key, title: '', column, by: '' });
+  const refs = [
+    ref('Shops', [6], 'Item 3'),
+    ref('Shops', [6], 'Item 4'),
+    ref('Shops', [78], 'Item 1'),
+    ref('Monsters', [13], 'Drop Item 1'),
+    ref('Items', [14], 'Read (tb)'),
+  ];
+  assert.equal(stillNamedBy(refs, { table: 'Items', key: [14] }, counted), '1 monsters and 2 shops');
+  assert.equal(stillNamedBy(refs.slice(0, 2), { table: 'Items', key: [14] }, counted, true), '1 shops (and more)');
+  assert.equal(stillNamedBy([], { table: 'Items', key: [14] }, counted), '');
 });

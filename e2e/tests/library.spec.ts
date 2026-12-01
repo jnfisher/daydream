@@ -187,3 +187,10 @@ test("a field's problem shows under it, clear of the strip beside it", async ({ 
   expect(reason.y).toBeGreaterThanOrEqual(input.y + input.height - 1);
   expect(reason.x + reason.width).toBeLessThanOrEqual(input.x + 160);
 });
+
+test('Delete says what still names the record', async ({ app }) => {
+  await app.record('Items', [14]);
+  await app.page.getByRole('button', { name: 'Delete item 14' }).click();
+  await expect(app.page.getByText('Still named by 3 monsters and 2 shops, which will then name an item that is not there.')).toBeVisible();
+  await app.page.getByRole('button', { name: 'Keep it' }).click();
+});
