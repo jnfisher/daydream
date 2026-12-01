@@ -47,7 +47,7 @@ export interface Section {
    * a room is). Its
    * fields and grid still say which columns it shows.
    */
-  custom?: 'attacks' | 'wired' | 'spawns' | 'script' | 'typed' | 'reads' | 'shop' | PlayerPart;
+  custom?: 'attacks' | 'wired' | 'spawns' | 'roomspawns' | 'script' | 'typed' | 'reads' | 'shop' | PlayerPart;
   /** Two of its numbers drawn against its peers' (a weapon's Max Hit against its Speed). Both
    * must be among the list's columns. */
   scatter?: { x: string; y: string; xLabel?: string; yLabel?: string; note?: string };

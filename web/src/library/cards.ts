@@ -370,6 +370,13 @@ const ROOMS: CardDef = {
       }),
     },
     {
+      id: 'spawning',
+      title: 'What spawns here',
+      hint: 'as the game picks them',
+      custom: 'roomspawns',
+      when: (get) => num(get('Max Regen')) > 0 || num(get('Perm NPC')) > 0 || num(get('Max Area')) > 0 || num(get('Type')) === 3,
+    },
+    {
       id: 'monsters',
       title: 'Monsters here',
       fields: [F('Perm NPC'), F('Mon Type', 'Monster Type'), F('Min Index'), F('Max Index'), F('Max Regen'), F('Max Area'), F('Control Room')],

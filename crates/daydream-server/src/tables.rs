@@ -18,6 +18,7 @@
 //! | `GET /api/tables/{table}/row?key=[...]&missing=null` | one row: `{key, values: {column: value}, published}`; with `missing=null`, a row the realm lacks is `values: null` rather than a 404 |
 //! | `GET /api/references?table=&key=[...]` | the rows that name a record: `{references: [{table, key, title, column, by}], more}`; for a message, each also says what it `reads` (`[{line, when, to, fills}]`, or `null` where the game does not read its lines one by one) |
 //! | `GET /api/spawns?group=` | where a monster group spawns: `{group, monsters: [[number, name, index]], ranges: [{min, max, rooms, maps: [[map, rooms]], names: [[name, rooms]]}], idle}` |
+//! | `GET /api/room-spawns?map=&room=` | what a room spawns: `{type, group, min, max, regen, delay, spawns, perm, control: {room, name, max_area}, max_area, controls, pool: [{number, name, index, chance, limit, regen_hours, kind}]}` (`perm` is a monster like the pool's, without its chance) |
 //! | `PUT /api/tables/{table}/row?key=[...]` | `{values}` over the row; the import's report |
 //! | `POST /api/tables/{table}/row` | `{values}` as a new row; the import's report |
 //! | `DELETE /api/tables/{table}/row?key=[...]` | removes the row; the report |
@@ -368,6 +369,57 @@ pub(crate) async fn spawns(
             "monsters": monsters,
             "ranges": ranges,
             "idle": ladder.idle,
+        })))
+    })
+    .await
+}
+
+/// `?map=&room=`.
+#[derive(Debug, Deserialize)]
+pub struct RoomQuery {
+    map: i64,
+    room: i64,
+}
+
+/// What a room spawns ([`refs::room_spawns`]).
+pub(crate) async fn room_spawns(
+    State(s): State<Arc<AppState>>,
+    Query(q): Query<RoomQuery>,
+) -> Result<Json<Value>, ApiError> {
+    blocking(move || {
+        let realm = Realm::open(&s.realm_dir()?)?;
+        let mut tables = refs::Tables::new(&realm);
+        let Some(r) = refs::room_spawns(&mut tables, q.map, q.room)? else {
+            return Err(not_found(format!("room {}/{}", q.map, q.room)));
+        };
+        let mon = |p: &refs::SpawnPick, chance: bool| {
+            let mut v = json!({
+                "number": p.number,
+                "name": p.name,
+                "index": p.index,
+                "limit": p.limit,
+                "regen_hours": p.regen_hours,
+                "kind": p.kind,
+            });
+            if chance {
+                v["chance"] = json!(p.chance);
+            }
+            v
+        };
+        let sp = r.spawning;
+        Ok(Json(json!({
+            "type": sp.room_type,
+            "group": sp.group,
+            "min": sp.min,
+            "max": sp.max,
+            "regen": sp.regen,
+            "delay": r.delay,
+            "spawns": sp.spawns(),
+            "perm": r.perm.as_ref().map(|p| mon(p, false)),
+            "control": r.control.as_ref().map(|(room, name, area)| json!({"room": room, "name": name, "max_area": area})),
+            "max_area": r.max_area,
+            "controls": r.controls,
+            "pool": r.pool.iter().map(|p| mon(p, true)).collect::<Vec<_>>(),
         })))
     })
     .await
