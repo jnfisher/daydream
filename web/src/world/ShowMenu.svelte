@@ -67,7 +67,6 @@
     { kind: 'remote', icon: 'radio', label: 'A remote action works an exit' },
     { kind: 'death', icon: 'skull', label: 'Death room' },
     { kind: 'hangup', icon: 'log-out', label: 'Hang-up room' },
-    { kind: 'control', icon: 'crosshair', label: 'Control room' },
   ];
 
   const exitColour = (l: ExitLook) => (l.sort ? pal.exit[l.sort] : pal.path);
@@ -160,7 +159,7 @@
   {#if wiresFor === 'off'}
     No dotted links.
   {:else}
-    Dotted links from {wiresFor === 'all' ? 'every room' : 'the room selected'}: where its scripts and spells teleport players, and the exits its remote actions work{#if wiresFor === 'all'}, unless they scatter players over many rooms{/if}. The room selected shows its death, hang-up and control rooms too, and what leads to it.
+    Dotted links from {wiresFor === 'all' ? 'every room' : 'the room selected'}: where its scripts and spells teleport players, and the exits its remote actions work{#if wiresFor === 'all'}, unless they scatter players over many rooms{/if}. The room selected shows its death and hang-up rooms too, and what leads to it, unless many rooms do. Colour by Area shows the areas whose monsters a control room caps.
   {/if}
 </p>
 <div class="menu-sep"></div>

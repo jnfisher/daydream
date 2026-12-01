@@ -36,7 +36,7 @@ export interface Palette {
   plain: string;
   biome: Record<Biome, string>;
   exit: Record<ExitSort, string>;
-  /** The links no exit draws (wires.ts): a script's teleport, a spell's, a remote action, a death, hang-up and control room. */
+  /** The links no exit draws (wires.ts): a script's teleport, a spell's, a remote action, a death and a hang-up room. */
   wire: Record<WireKind, string>;
   /** A stamp being placed: new rooms and exits, rooms joined, exits in the way, exits replaced, cells left alone. */
   stamp: { fresh: string; join: string; clash: string; replace: string; kept: string };
@@ -73,7 +73,7 @@ const DAY: Palette = {
     lock: '#b07a00', door: '#9a5a1c', hidden: '#7d76a3', trap: '#d22c63', words: '#7a55ff', action: '#7a55ff',
     gated: '#0f948a', guard: '#d4581c', timed: '#19679f', toll: '#b07a00', spell: '#b0216a',
   },
-  wire: { teleport: '#a82ad1', spell: '#c2186b', remote: '#c26a00', death: '#c0245e', hangup: '#2d6fb8', control: '#0f8a7e' },
+  wire: { teleport: '#a82ad1', spell: '#c2186b', remote: '#c26a00', death: '#c0245e', hangup: '#2d6fb8' },
   swatches: ['#ff9ac8', '#9fd8ff', '#ffd36e', '#8fe6c1', '#c4b0ff', '#ffb08a', '#7fe3da', '#f6a3ff', '#b6e36b', '#ffc4d8', '#a6b4ff'],
   warm: '#ffd25e', deep: '#3a2f7a', round: 1, grid: 'dots', font: FREDOKA, ui: NUNITO,
 };
@@ -90,7 +90,7 @@ const NIGHT: Palette = {
     lock: '#ffd25e', door: '#ffb98a', hidden: '#9790c4', trap: '#ff8dc4', words: '#c4b0ff', action: '#c4b0ff',
     gated: '#5fe0d6', guard: '#ffae88', timed: '#7fcbff', toll: '#ffd25e', spell: '#ffb6d9',
   },
-  wire: { teleport: '#e7a6ff', spell: '#ff9ccf', remote: '#ffc46b', death: '#ff8fa8', hangup: '#8ec5ff', control: '#6fe6d8' },
+  wire: { teleport: '#e7a6ff', spell: '#ff9ccf', remote: '#ffc46b', death: '#ff8fa8', hangup: '#8ec5ff' },
   swatches: ['#d9679b', '#4f9fd6', '#d6a93f', '#47b98e', '#9a83e6', '#d8835c', '#3fb3aa', '#c56fd0', '#86b33c', '#d98fa9', '#7787db'],
   warm: '#e3c461', deep: '#05040d', round: 1, grid: 'dots', font: FREDOKA, ui: NUNITO,
 };
@@ -108,7 +108,7 @@ const TERMINAL: Palette = {
     lock: '#55ff55', door: '#5555ff', hidden: '#aa00aa', trap: '#ff5555', words: '#ffff55', action: '#55ffff',
     gated: '#00aaaa', guard: '#aa5500', timed: '#00aa00', toll: '#55ff55', spell: '#ff55ff',
   },
-  wire: { teleport: '#ff55ff', spell: '#55ffff', remote: '#ffff55', death: '#ff5555', hangup: '#5555ff', control: '#00aaaa' },
+  wire: { teleport: '#ff55ff', spell: '#55ffff', remote: '#ffff55', death: '#ff5555', hangup: '#5555ff' },
   swatches: ['#ff5555', '#55ff55', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#aa5500', '#00aa00', '#aa00aa', '#00aaaa', '#aaaaaa'],
   warm: '#ffff55', deep: '#000000', round: 0, grid: 'dots', font: MONO, ui: MONO,
 };
@@ -126,7 +126,7 @@ const BLUEPRINT: Palette = {
     lock: '#ffe27a', door: '#ffffff', hidden: '#9fbaf2', trap: '#ff9ac8', words: '#d9ccff', action: '#c4f0ff',
     gated: '#7df0c5', guard: '#ffb08a', timed: '#9fe3ff', toll: '#ffe27a', spell: '#ffc4e8',
   },
-  wire: { teleport: '#e7c6ff', spell: '#ffb3d9', remote: '#ffd58a', death: '#ff9fb5', hangup: '#bfe0ff', control: '#7df0c5' },
+  wire: { teleport: '#e7c6ff', spell: '#ffb3d9', remote: '#ffd58a', death: '#ff9fb5', hangup: '#bfe0ff' },
   swatches: ['#7fb2ff', '#7df0c5', '#ffe27a', '#c4b0ff', '#ff9ac8', '#9fe3ff', '#b6e36b', '#ffb08a', '#e8f0ff', '#a6b4ff', '#f6a3ff'],
   warm: '#ffe27a', deep: '#0b1d4a', round: 0.3, grid: 'lines', font: NUNITO, ui: NUNITO,
 };
@@ -145,7 +145,7 @@ const CLASSIC: Palette = {
     lock: '#4ee04e', door: '#6a8cff', hidden: '#a020a0', trap: '#ff5050', words: '#e8d020', action: '#4ee0e0',
     gated: '#3a5ad0', guard: '#909090', timed: '#20a020', toll: '#4ee04e', spell: '#909090',
   },
-  wire: { teleport: '#ff5cff', spell: '#ff5cff', remote: '#4ee0e0', death: '#ff5050', hangup: '#6a8cff', control: '#4ee04e' },
+  wire: { teleport: '#ff5cff', spell: '#ff5cff', remote: '#4ee0e0', death: '#ff5050', hangup: '#6a8cff' },
   swatches: ['#ff5050', '#4ee04e', '#e8d020', '#6a8cff', '#ff5cff', '#4ee0e0', '#c08040', '#a0a0ff', '#80c080', '#e0a0a0', '#a0e0e0'],
   warm: '#ffff00', deep: '#202020', round: 0, grid: 'none', font: TAHOMA, ui: TAHOMA, upDown: true,
 };
