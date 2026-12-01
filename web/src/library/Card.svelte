@@ -140,9 +140,9 @@
     ['stats', 'Paste stats…', 'A capture of the stat output, into the card'],
     ['items', 'Paste inventory…', 'Items, keys, worn and coins, from a capture of i'],
     ['spells', 'Paste spellbook…', 'From a capture of spells'],
-    ['import', 'Import a character…', "NMR's character text, into the card"],
-    ['export', 'Export the character', "As NMR's character text"],
-    ['copy', 'Copy to another BBS name…', 'NMR’s Copy User'],
+    ['import', 'Import a character…', 'Character text, into the card'],
+    ['export', 'Export the character', 'As character text'],
+    ['copy', 'Copy to another BBS name…', 'This user, onto another BBS name'],
   ];
   const userMap = $derived(user ? [Number(draft.get('Map Number')) || 0, Number(draft.get('Room Number')) || 0] : [0, 0]);
 
@@ -437,7 +437,7 @@
     {#if def}
       <div class="views" role="group" aria-label="Show">
         <button type="button" class:on={view === 'card'} aria-pressed={view === 'card'} onclick={() => setView('card')}>Card</button>
-        <button type="button" class:on={view === 'all'} aria-pressed={view === 'all'} onclick={() => setView('all')} title="Every field, as Nightmare Redux's tabs lay them out">All fields</button>
+        <button type="button" class:on={view === 'all'} aria-pressed={view === 'all'} onclick={() => setView('all')} title="Every field, tab by tab">All fields</button>
       </div>
     {/if}
   </header>

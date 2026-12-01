@@ -91,12 +91,12 @@ pub struct ImportQuery {
 fn read_export(body: &[u8]) -> Result<NmrData, ApiError> {
     if body.first() == Some(&b'{') {
         return serde_json::from_slice(body)
-            .map_err(|e| bad(format!("not an NMR JSON export: {e}")));
+            .map_err(|e| bad(format!("not a database JSON export: {e}")));
     }
     let dir = tempfile::tempdir().map_err(internal)?;
     let path = dir.path().join("import.mdb");
     std::fs::write(&path, body).map_err(internal)?;
-    daydream_nmr::mdb::read(&path).map_err(|e| bad(format!("not an NMR .mdb export: {e}")))
+    daydream_nmr::mdb::read(&path).map_err(|e| bad(format!("not a database .mdb export: {e}")))
 }
 
 pub(crate) async fn import(

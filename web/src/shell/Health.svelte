@@ -74,7 +74,7 @@
     drop_uses: {
       icon: Package,
       title: (h) => `${count(h.records, 'monster')} ${agree(h.records, 'drops', 'drop')} items with other uses`,
-      about: () => 'A drop’s uses should be its item’s, as NMR’s Fix Number of Uses on Item Drops sets them.',
+      about: () => 'A drop’s uses should be its item’s.',
       ok: 'Every drop’s uses match its item',
       act: 'Fix them',
       done: (r) => `Fixed the uses on the drops of ${count(r.records, 'monster')}.`,
@@ -98,7 +98,7 @@
     limited: {
       icon: Crown,
       title: (h) => count(h.records, 'limited item'),
-      about: () => 'NMR’s Limited Item List: where each one’s copies are, and which are over their limit.',
+      about: () => 'Where each one’s copies are, and which are over their limit.',
       ok: 'No item has a game limit',
       act: 'Open',
       href: '#/workshop/limited',

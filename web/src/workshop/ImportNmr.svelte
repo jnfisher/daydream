@@ -36,7 +36,7 @@
   });
 
   const blocked = $derived.by(() => {
-    if (!file) return 'Pick the NMR export to bring in.';
+    if (!file) return 'Pick the database export to bring in.';
     if (!picked.length) return 'Pick a table to bring in.';
     const bad = ranges.find(({ r }) => 'error' in r);
     return bad && 'error' in bad.r ? `${kindOf(bad.t).many}: ${bad.r.error}` : '';
@@ -58,7 +58,7 @@
 </script>
 
 <div class="ws-form">
-  <FilePick bind:file accept=".mdb,.json" label="NMR export" hint="An .mdb from NMR's Export Records, or its JSON" />
+  <FilePick bind:file accept=".mdb,.json" label="Database export" hint="An exported .mdb, or its JSON" />
 
   <div class="tables">
     <div class="row">
@@ -99,7 +99,7 @@
     </div>
   {/if}
   {#if on.Textblocks}
-    <label class="check"><input type="checkbox" bind:checked={extra} /> Text block parts past the file's last part are deleted, as NMR always does</label>
+    <label class="check"><input type="checkbox" bind:checked={extra} /> Text block parts past the file's last part are deleted</label>
   {/if}
 </div>
 

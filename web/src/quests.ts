@@ -170,7 +170,7 @@ export function questOrganizer(): HTMLElement {
     h(
       'p',
       { class: 'hint' },
-      "NMR's quest notes: which text blocks make up each quest. Load NMR-Quests.txt or NMR-QuestsCustom.txt from the realm's folder, or open a quest file from this computer.",
+      "Quest notes: which text blocks make up each quest. Load a quest file (NMR-Quests.txt or NMR-QuestsCustom.txt) from the realm's folder, or open one from this computer.",
     ),
     h('div', { class: 'toolbar' }, h('label', {}, 'File ', which), load, h('label', {}, 'or open ', pick)),
     out,
