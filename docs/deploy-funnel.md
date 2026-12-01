@@ -63,6 +63,12 @@ If something else already uses `tailscale serve` on 443 on this machine, the scr
 rather than replace it: run it with `DAYDREAM_FUNNEL_PORT=8443` (or `10000`), Funnel's other
 ports, and the URL gains `:8443`.
 
+## Tailnet only
+
+To reach Daydream only from your own tailnet, with nothing on the internet, use
+[`tools/deploy/tailnet.sh`](../tools/deploy/tailnet.sh) instead: see
+[deploy-tailnet.md](deploy-tailnet.md).
+
 ## Use it
 
 The token is a password for the realm. Copy it straight into the browser or the connector,
