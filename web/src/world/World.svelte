@@ -1831,7 +1831,7 @@
       {#if note}
         {note}
       {:else if stamper?.kind}
-        <b class="mode">Stamp</b> click to put it down <span class="kbd">R</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">Esc</span> put away
+        <b class="mode">Stamp</b> click to put it down <span class="kbd">Q</span><span class="kbd">E</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">Esc</span> put away
       {:else if stamping}
         <b class="mode">Stamps</b> pick a shape <span class="kbd">1</span>…<span class="kbd">9</span> <span class="kbd">S</span> put them away
       {:else if picking && selector}

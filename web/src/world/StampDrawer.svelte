@@ -14,6 +14,7 @@
   import Dices from '@lucide/svelte/icons/dices';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
@@ -145,7 +146,8 @@
         </div>
       {/each}
       <div class="acts">
-        <button type="button" class="btn sm" onclick={() => st.rotate()} title="Turn it a quarter clockwise (R)"><RotateCw size={14} />Turn</button>
+        <button type="button" class="btn sm" onclick={() => st.rotate(-1)} title="Turn it a quarter counter-clockwise (Q)" aria-label="Turn left"><RotateCcw size={14} />{#if !touch}<span class="kbd">Q</span>{/if}</button>
+        <button type="button" class="btn sm" onclick={() => st.rotate()} title="Turn it a quarter clockwise (E or R)" aria-label="Turn right"><RotateCw size={14} />{#if !touch}<span class="kbd">E</span>{/if}</button>
         <button type="button" class="btn sm" onclick={() => st.flip('x')} title="Mirror it left to right (X)"><ArrowLeftRight size={14} />X</button>
         <button type="button" class="btn sm" onclick={() => st.flip('y')} title="Mirror it top to bottom (Y)"><ArrowUpDown size={14} />Y</button>
         {#if kind.random}<button type="button" class="btn sm" onclick={() => st.roll()} title="Another one (Space)"><Dices size={14} />Roll</button>{/if}
@@ -226,6 +228,7 @@
   .size .n { min-width: 22px; text-align: center; font-weight: 800; }
   .acts { display: flex; flex-wrap: wrap; gap: 5px; }
   .acts .btn { gap: 4px; }
+  .acts .kbd { height: 16px; font-size: 10px; color: var(--ink-3); }
   .switches { display: flex; flex-direction: column; gap: 6px; }
   .switches label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
   .switches span:not(.kbd) { flex: 1; }
