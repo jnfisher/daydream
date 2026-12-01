@@ -104,9 +104,11 @@ pub struct MapPart {
     /// Where its rooms moved by hand are drawn: the cell, by room number.
     #[serde(default)]
     pub pins: BTreeMap<i64, [i32; 2]>,
-    /// The map is drawn in levels: Up and Down lead a level up and down.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub levels: bool,
+    /// The map is drawn in levels (Up and Down lead a level up and down), or flat; none when
+    /// nobody chose: then a map with ways up and down and no room moved by hand flat is drawn in
+    /// levels ([`MapPart::in_levels`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<bool>,
     /// Where its rooms moved by hand are drawn in levels: the cell and the level, by room number.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub level_pins: BTreeMap<i64, [i32; 3]>,
@@ -118,7 +120,16 @@ pub struct MapPart {
 impl MapPart {
     /// Nothing to keep: no room moved, drawn flat, and no notes.
     fn is_empty(&self) -> bool {
-        self.pins.is_empty() && !self.levels && self.level_pins.is_empty() && self.notes.is_empty()
+        self.pins.is_empty()
+            && self.levels.is_none()
+            && self.level_pins.is_empty()
+            && self.notes.is_empty()
+    }
+
+    /// Whether the map is drawn in levels: as chosen, or else when it has ways up and down
+    /// (`up_down`) and no room was moved by hand on it drawn flat.
+    pub fn in_levels(&self, up_down: bool) -> bool {
+        self.levels.unwrap_or(up_down && self.pins.is_empty())
     }
 }
 
@@ -405,7 +416,11 @@ pub(crate) async fn set(
     }
     let (pins, step) = change(s, move |file| {
         let part = file.maps.entry(body.map).or_default();
-        part.levels = body.levels;
+        // drawn in levels, or flat: chosen when said, or when no room is moved flat (with rooms
+        // moved flat the map is drawn so anyway: the file says nothing more)
+        if body.levels || body.pins.is_empty() || part.levels.is_some() {
+            part.levels = Some(body.levels);
+        }
         if body.levels {
             if body.replace {
                 part.level_pins.clear();
@@ -523,4 +538,31 @@ pub(crate) async fn notes(
     })
     .await?;
     Ok(Json(json!({ "notes": count, "step": step })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MapPart;
+
+    #[test]
+    fn a_map_with_ways_up_and_down_is_drawn_in_levels_unless_chosen_otherwise() {
+        let none = MapPart::default();
+        assert!(none.in_levels(true));
+        assert!(!none.in_levels(false));
+        // rooms moved by hand flat keep it flat
+        let moved = MapPart {
+            pins: [(5, [1, 1])].into(),
+            ..MapPart::default()
+        };
+        assert!(!moved.in_levels(true));
+        // a choice stands either way
+        for chosen in [true, false] {
+            let part = MapPart {
+                levels: Some(chosen),
+                ..MapPart::default()
+            };
+            assert_eq!(part.in_levels(true), chosen);
+            assert_eq!(part.in_levels(false), chosen);
+        }
+    }
 }

@@ -398,3 +398,107 @@ function labels(
   }
   return out.sort((a, b) => b.size - a.size || a.y - b.y || a.x - b.x);
 }
+
+/** One level of a map drawn in levels, as a sheet of the map with all its levels side by side. */
+export interface Sheet {
+  z: number;
+  /** Its name: the one most of its rooms share. */
+  name: string;
+  rooms: number;
+  /** How far down its rooms are drawn from where the level's own layout puts them, in cells. */
+  dy: number;
+  /** Its box, in the cells of the whole: its heading above `y0`. */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Every level at once: one layout of them all, and the sheet each level is drawn on. */
+export interface Sheets {
+  layout: Layout;
+  /** Highest first, as they are drawn from the top down. */
+  sheets: Sheet[];
+}
+
+/** Rows above a sheet for its heading. */
+export const SHEET_HEAD = 2;
+/** Blank rows between one sheet and the next's heading. */
+const SHEET_GAP = 3;
+
+/**
+ * All the levels of a map drawn in levels at once: each level's layout as it is, on a sheet of
+ * its own, the highest at the top and the others in turn below it, with columns kept (a way up
+ * is straight above the way down it leads from). Each level's rooms keep their own cells
+ * otherwise, so a sheet is the level as it is drawn alone, moved down.
+ */
+export function sheetsOf(st: Levels): Sheets {
+  const at = new Map<number, Spot>();
+  const cell = new Map<number, number>();
+  const island = new Map<number, number>();
+  const pinned = new Set<number>();
+  const displaced = new Set<number>();
+  const out: Label[] = [];
+  const sheets: Sheet[] = [];
+  const bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  let islands = 0;
+  // the level the start room is on stays where it is drawn alone, so the camera holds still
+  // going between the two ways of drawing it: the levels above go up from it, those below down
+  const order = [...st.of.keys()].sort((a, b) => b - a);
+  const home = st.of.has(0) ? 0 : order[0]!;
+  const dys = new Map<number, number>([[home, 0]]);
+  const i0 = order.indexOf(home);
+  for (let i = i0 - 1; i >= 0; i--) {
+    const [z, below] = [order[i]!, order[i + 1]!];
+    const [l, lb] = [st.of.get(z)!.bounds, st.of.get(below)!.bounds];
+    dys.set(z, lb.y0 + dys.get(below)! - SHEET_HEAD - SHEET_GAP - 1 - l.y1);
+  }
+  for (let i = i0 + 1; i < order.length; i++) {
+    const [z, above] = [order[i]!, order[i - 1]!];
+    const [l, la] = [st.of.get(z)!.bounds, st.of.get(above)!.bounds];
+    dys.set(z, la.y1 + dys.get(above)! + SHEET_GAP + SHEET_HEAD + 1 - l.y0);
+  }
+  // islands numbered from the start room's level, so its first is still the start room's (0)
+  const first = new Map<number, number>();
+  for (const z of [home, ...order.filter((z) => z !== home)]) {
+    first.set(z, islands);
+    islands += st.of.get(z)!.islands;
+  }
+  for (const z of order) {
+    const l = st.of.get(z)!;
+    const dy = dys.get(z)!;
+    // a level's islands are numbered as its rooms' are, though some numbers go unused
+    const base = first.get(z)!;
+    const own = [...new Set(l.island.values())].sort((a, b) => a - b);
+    for (const [n, s] of l.at) {
+      at.set(n, { x: s.x, y: s.y + dy });
+      cell.set(cellKey(s.x, s.y + dy), n);
+      island.set(n, base + own.indexOf(l.island.get(n)!));
+    }
+    for (const n of l.pinned) pinned.add(n);
+    for (const n of l.displaced) displaced.add(n);
+    for (const b of l.labels) out.push({ ...b, y: b.y + dy });
+    const b = l.bounds;
+    sheets.push({ z, name: mostNamed(l.labels), rooms: l.at.size, dy, x0: b.x0, y0: b.y0 + dy, x1: b.x1, y1: b.y1 + dy });
+    bounds.x0 = Math.min(bounds.x0, b.x0);
+    bounds.x1 = Math.max(bounds.x1, b.x1);
+    bounds.y0 = Math.min(bounds.y0, b.y0 + dy - SHEET_HEAD);
+    bounds.y1 = Math.max(bounds.y1, b.y1 + dy);
+  }
+  out.sort((a, b) => b.size - a.size || a.y - b.y || a.x - b.x);
+  return { layout: { at, pinned, cell, displaced, island, islands, bounds, labels: out }, sheets };
+}
+
+/** The name most rooms share, over all their runs (a sewer's tunnels are broken up by its junctions). */
+export function mostNamed(labels: readonly Label[]): string {
+  const count = new Map<string, number>();
+  for (const l of labels) count.set(l.text, (count.get(l.text) ?? 0) + l.size);
+  let best = '';
+  for (const [t, n] of count) if (n > (count.get(best) ?? 0)) best = t;
+  return best;
+}
+
+/** The sheet a row of the whole is on (its heading's rows too), if any: the nearest above it otherwise. */
+export function sheetAt(sheets: readonly Sheet[], y: number): Sheet | undefined {
+  return sheets.find((s) => y >= s.y0 - SHEET_HEAD && y <= s.y1) ?? [...sheets].reverse().find((s) => y > s.y1) ?? sheets[0];
+}

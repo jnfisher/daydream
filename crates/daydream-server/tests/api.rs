@@ -935,7 +935,7 @@ async fn rooms_moved_by_hand_are_kept_beside_the_working_copy() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
-    // a map with no rooms moved leaves the file
+    // a map with no rooms moved keeps only how it is drawn: flat, as chosen
     let (_, body) = send(
         d,
         "POST",
@@ -945,7 +945,10 @@ async fn rooms_moved_by_hand_are_kept_beside_the_working_copy() {
     .await;
     assert_eq!(body["pins"], 0);
     let (_, body) = get(d, "/api/map/pins").await;
-    assert_eq!(body["maps"], json!({"1": {"pins": {"5": [1, 1]}}}));
+    assert_eq!(
+        body["maps"],
+        json!({"1": {"pins": {"5": [1, 1]}}, "2": {"pins": {}, "levels": false}})
+    );
 
     // drawn in levels, a map keeps places of its own, with their levels, beside its flat ones
     let (status, body) = send(
@@ -961,7 +964,7 @@ async fn rooms_moved_by_hand_are_kept_beside_the_working_copy() {
     let (_, body) = get(d, "/api/map/pins").await;
     assert_eq!(
         body["maps"],
-        json!({"1": {"pins": {"5": [1, 1]}, "levels": true, "level_pins": levels}})
+        json!({"1": {"pins": {"5": [1, 1]}, "levels": true, "level_pins": levels}, "2": {"pins": {}, "levels": false}})
     );
     let (_, body) = get(d, "/api/map?map=1").await;
     assert_eq!(
@@ -974,8 +977,8 @@ async fn rooms_moved_by_hand_are_kept_beside_the_working_copy() {
     assert_eq!(body["pins"], 1);
     let (_, body) = get(d, "/api/map/pins").await;
     assert_eq!(
-        body["maps"],
-        json!({"1": {"pins": {"5": [1, 1]}, "level_pins": levels}})
+        body["maps"]["1"],
+        json!({"pins": {"5": [1, 1]}, "levels": false, "level_pins": levels})
     );
     let (_, body) = get(d, "/api/map?map=1").await;
     assert_eq!(body["levels"], false);

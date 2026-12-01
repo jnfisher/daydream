@@ -60,7 +60,6 @@ test('a room’s wires go both ways: what it sets off, then what leads to it', (
     'teleport 1/1>2/9',
     'remote 1/1>1/4.0',
     'death 1/1>1/3',
-    'control 1/1>1/5',
     // into room 1: map 2's teleport, and room 3's hang-up room
     'teleport 2/9>1/1',
     'hangup 1/3>1/1',
@@ -71,14 +70,22 @@ test('a room’s wires go both ways: what it sets off, then what leads to it', (
   assert.equal(wires[0]!.target?.what, 'teleport 3 1');
 });
 
-test('a control room shows the rooms it controls, and itself no spoke', () => {
-  const { wires } = wiresOf(1, here, scripts, new Set([5]));
-  assert.deepEqual(wires.map(said), ['control 1/1>1/5', 'control 1/2>1/5']);
+test('a control room is no wire: it caps an area’s monsters, nobody goes there', () => {
+  assert.deepEqual(wiresOf(1, here, scripts, new Set([5])).wires, []);
+});
+
+test('a death room many rooms share draws none of them, from it or from them', () => {
+  const town = rooms(room(50), ...Array.from({ length: FAN + 1 }, (_, i) => room(60 + i, { death: 50 })));
+  const all = new Set(Array.from({ length: FAN + 1 }, (_, i) => 60 + i));
+  assert.deepEqual(wiresOf(1, town, undefined, new Set([50])), { wires: [], more: FAN + 1 });
+  assert.deepEqual(wiresOf(1, town, undefined, all), { wires: [], more: FAN + 1 });
+  // one of them alone still shows its own
+  assert.deepEqual(wiresOf(1, town, undefined, new Set([60])).wires.map(said), ['death 1/60>1/50']);
 });
 
 test('a spell’s roll lands on each room of its range the map has', () => {
   const { wires } = wiresOf(1, here, scripts, new Set([2]));
-  assert.deepEqual(wires.map(said), ['spell 1/2>1/10 of 5', 'spell 1/2>1/11 of 5', 'spell 1/2>1/12 of 5', 'control 1/2>1/5']);
+  assert.deepEqual(wires.map(said), ['spell 1/2>1/10 of 5', 'spell 1/2>1/11 of 5', 'spell 1/2>1/12 of 5']);
 });
 
 test('for every room: their scripts, not those scattering players over many rooms, after the selected room’s own', () => {
@@ -100,7 +107,7 @@ test('for every room: their scripts, not those scattering players over many room
   // picked, it shows
   assert.equal(wiresOf(1, many, wide, new Set([4]), true).wires.length, FAN + 1);
   // and the room selected keeps its fields
-  assert.deepEqual(wiresOf(1, here, scripts, new Set([5]), true).wires.map(said).slice(0, 3), ['control 1/1>1/5', 'control 1/2>1/5', 'teleport 1/1>1/3']);
+  assert.deepEqual(wiresOf(1, here, scripts, new Set([3]), true).wires.map(said).slice(0, 2), ['hangup 1/3>1/1', 'teleport 1/1>1/3']);
 });
 
 test('a room scattering players over many rooms has so many of them drawn, each saying how many there are', () => {
@@ -119,7 +126,7 @@ test('a room scattering players over many rooms has so many of them drawn, each 
   assert.ok(teleports.every((w) => w.fan === SPRAY + 7));
   assert.equal(more, 7);
   // the room's other kinds still show, and say nothing of the scatter, and so do those leading to it
-  assert.deepEqual(wires.filter((w) => w.kind !== 'teleport').map(said), ['remote 1/1>1/4.0', 'death 1/1>1/3', 'control 1/1>1/5', 'hangup 1/3>1/1']);
+  assert.deepEqual(wires.filter((w) => w.kind !== 'teleport').map(said), ['remote 1/1>1/4.0', 'death 1/1>1/3', 'hangup 1/3>1/1']);
   assert.equal(wires.find((w) => w.kind === 'remote')!.fan, undefined);
 });
 
