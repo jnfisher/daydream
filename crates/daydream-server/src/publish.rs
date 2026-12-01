@@ -1563,7 +1563,7 @@ fn publish_live(s: &AppState, job: &Job, ctx: &Ctx, url: &str) -> Result<String,
     job.log(
         "write",
         format!(
-            "{} tables written from the working copy, {rows} rows.",
+            "{} tables written from the working copy: {rows} rows new or changed.",
             tables.len()
         ),
     );
@@ -1695,7 +1695,7 @@ fn write_silvermere(job: &Job, ctx: &Ctx, url: &str, realm: &Realm) -> Result<()
     job.log(
         "write",
         format!(
-            "{} tables written from the working copy, {rows} rows.",
+            "{} tables written from the working copy: {rows} rows new or changed.",
             tables.len()
         ),
     );

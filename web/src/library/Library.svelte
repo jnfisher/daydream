@@ -19,7 +19,7 @@
   import Sheet from '@lucide/svelte/icons/sheet';
   import { onMount, tick } from 'svelte';
   import { titleOf } from '../ansi';
-  import { api, type Cell, type Row, type TableInfo } from '../api';
+  import { api, ApiError, type Cell, type Row, type TableInfo } from '../api';
   import { kindOf, TABLE_ORDER } from '../shell/kinds';
   import Mascot from '../shell/Mascot.svelte';
   import { sfx } from '../shell/prefs.svelte';
@@ -302,7 +302,7 @@
     }
     saving = writing = true;
     try {
-      const report = await api.save(t.name, d.row.key, values);
+      const report = await api.save(t.name, d.row.key, values, d.expected());
       const row = await api.row(t.name, d.row.key);
       if (draft === d) d.load(row);
       patch(t, row);
@@ -314,6 +314,16 @@
       } else toast('Nothing changed in the record.');
       return true;
     } catch (e) {
+      // changed since the card opened: show the record as it is now, the edits kept on top
+      if (e instanceof ApiError && e.status === 409 && draft === d && d.row) {
+        try {
+          const row = await api.row(t.name, d.row.key);
+          if (draft === d) d.rebase(row);
+          patch(t, row);
+        } catch {
+          // the message below says what happened; the card keeps what it had
+        }
+      }
       failedWith(e);
       return false;
     } finally {

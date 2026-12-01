@@ -29,6 +29,20 @@ export class Draft {
     this.opened = {};
   }
 
+  /** The record as it is now, read again after someone else changed it, keeping what was
+   * typed into the inputs edited here (so a second Save puts those over the new record). */
+  rebase(row: Row) {
+    const mine = Object.keys(this.changed());
+    const typed = Object.fromEntries(mine.map((c) => [c, this.edits[c]!]));
+    this.row = row;
+    this.edits = { ...Object.fromEntries(Object.entries(row.values).map(([k, v]) => [k, shown(v)])), ...typed };
+  }
+
+  /** What the record held, as read, in each column edited here: a save's `expect`. */
+  expected(): Record<string, Cell> {
+    return Object.fromEntries(Object.keys(this.changed()).map((c) => [c, this.row?.values[c] ?? null]));
+  }
+
   column(col: string): ColumnInfo | undefined {
     return this.columns.get(col);
   }

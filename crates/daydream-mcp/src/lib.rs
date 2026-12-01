@@ -436,7 +436,7 @@ fn tool_list(silvermere: bool) -> Value {
         }));
         tools.push(json!({
             "name": "silvermere_export",
-            "description": "Writes the realm's world (rooms, items, monsters, spells, classes, races, shops, messages, text blocks, actions) into the silvermere database, as silvermere's import does. silvermere must be stopped. Its live state (room floors, shop stock, monster kills) is kept unless reset_state.",
+            "description": "Writes the realm's world (rooms, items, monsters, spells, classes, races, shops, messages, text blocks, actions) into the silvermere database, as silvermere's import does. silvermere must be stopped. Its live state (room floors, shop stock, monster kills) is kept unless reset_state. The report counts per table the rows new (inserted), changed (updated), already the same (unchanged) and deleted.",
             "inputSchema": { "type": "object", "properties": {
                 "dry_run": dry,
                 "reset_state": { "type": "boolean", "description": "Rewrite the live state of rows silvermere has from the realm" },
@@ -1057,7 +1057,10 @@ impl Server {
     fn preview_all(&self, realm: &Realm, edits: &[Edit]) -> Result<Vec<Preview>, ToolError> {
         let previews = edits
             .iter()
-            .map(|e| rows::preview(realm, e))
+            .map(|e| {
+                rows::preview(realm, e)
+                    .map_err(|err| bad(format!("{} {}: {err}", e.table(), edit_key(e))))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         // two edits of one row would each be previewed against the realm as it is
         let mut seen = std::collections::HashSet::new();
@@ -1411,4 +1414,19 @@ fn running_flag(v: &mut Value) {
     let by = v.get("running").cloned().unwrap_or(Value::Null);
     v["running"] = json!(!by.is_null());
     v["running_by"] = by;
+}
+
+/// The row an edit names, as an agent wrote it: an update's or delete's key, an insert's key
+/// columns (any of them it gives).
+fn edit_key(e: &Edit) -> String {
+    match e {
+        Edit::Update { key, .. } | Edit::Delete { key, .. } => key.to_string(),
+        Edit::Insert { values, .. } => {
+            let key: Vec<&Value> = ["Map Number", "Room Number", "Number", "Part #", "Action"]
+                .iter()
+                .filter_map(|c| values.get(*c))
+                .collect();
+            json!(key).to_string()
+        }
+    }
 }

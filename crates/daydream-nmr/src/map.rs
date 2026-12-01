@@ -88,8 +88,39 @@ pub struct MapView {
 }
 
 /// Every room of `map`, and the realm's maps.
+/// The Rooms columns [`map_view`] reads, with what the map's scripts read
+/// ([`crate::scripted`]): decoding only these is most of what makes a big world's map quick.
+fn map_columns() -> Vec<String> {
+    let mut out: Vec<String> = [
+        "Map Number",
+        "Room Number",
+        "Name",
+        "Shop Number",
+        "Spell",
+        "Command Text",
+        "Perm NPC",
+        "Control Room",
+        "Death Room",
+        "Exit Room",
+        "Type",
+        "Mon Type",
+        "Light",
+        "Min Index",
+        "Max Index",
+        "Max Regen",
+    ]
+    .map(String::from)
+    .into();
+    for stem in ["Exit", "Type", "Para1", "Para2", "Para3", "Para4"] {
+        out.extend((0..10).map(|d| format!("{stem} {d}")));
+    }
+    out
+}
+
 pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, ReportError> {
-    let rows = Rows::load(realm, "Rooms", layout)?;
+    let columns = map_columns();
+    let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+    let rows = Rows::load_columns(realm, "Rooms", layout, &columns)?;
     let at = |c: &str| rows.at(c);
     let (mapn, room, name) = (at("Map Number")?, at("Room Number")?, at("Name")?);
     let (shop, spell, command, npc, control, death, exit_room) = (

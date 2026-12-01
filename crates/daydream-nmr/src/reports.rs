@@ -89,6 +89,20 @@ impl Rows {
         Ok(Rows(export_table(realm, t, layout)?))
     }
 
+    /// [`load`](Self::load) with only the index columns and `columns`, for a report that
+    /// reads a few columns of a big table.
+    pub(crate) fn load_columns(
+        realm: &Realm,
+        name: &str,
+        layout: LayoutSet,
+        columns: &[&str],
+    ) -> Result<Self, ReportError> {
+        let t = schema::table(name).expect("an NMR table");
+        Ok(Rows(crate::export::export_columns(
+            realm, t, layout, columns,
+        )?))
+    }
+
     pub(crate) fn at(&self, column: &str) -> Result<usize, ReportError> {
         self.0
             .position(column)
