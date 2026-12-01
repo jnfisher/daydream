@@ -505,7 +505,7 @@ fn import_table(
 /// Deletes the text block parts past the last part of each number the import met. NMR does
 /// it when it reaches the next number, so it never does it for the last number of the file
 /// and deletes only parts that follow on one from another; NMR mode does the same, and
-/// otherwise every later part of every number goes.
+/// otherwise every part past the highest part the file has of its number goes.
 fn drop_extra_parts(
     targets: &mut [Target],
     existing: &HashMap<Vec<KeyPart>, (usize, i64, Vec<u8>, usize)>,
@@ -514,14 +514,23 @@ fn drop_extra_parts(
     report: &mut TableReport,
 ) -> Result<(), ImportError> {
     let mut last: Vec<(i64, i64)> = Vec::new();
-    for &(number, part) in parts {
-        match last.last_mut() {
-            Some((n, p)) if *n == number => *p = part,
-            _ => last.push((number, part)),
-        }
-    }
     if opts.like_nmr {
+        for &(number, part) in parts {
+            match last.last_mut() {
+                Some((n, p)) if *n == number => *p = part,
+                _ => last.push((number, part)),
+            }
+        }
         last.pop();
+    } else {
+        // the highest part of each number, wherever its rows are in the file (a table
+        // edited by hand need not keep a block's parts together or in order)
+        let mut highest: HashMap<i64, i64> = HashMap::new();
+        for &(number, part) in parts {
+            let p = highest.entry(number).or_insert(part);
+            *p = (*p).max(part);
+        }
+        last.extend(highest);
     }
     let key = |n: i64, p: i64| vec![KeyPart::Number(n), KeyPart::Number(p)];
     let mut doomed: Vec<(usize, i64)> = Vec::new();
