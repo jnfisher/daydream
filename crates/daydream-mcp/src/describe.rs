@@ -82,6 +82,9 @@ pub fn describe(t: &NmrTable, with_ability_notes: bool) -> Value {
             "types": types,
         });
     }
+    if t.name == "Textblocks" {
+        out["script"] = script();
+    }
     if uses_abilities {
         let abilities: Map<String, Value> = fields::fields()
             .abilities
@@ -261,4 +264,26 @@ pub fn get_message(
         "names": written,
         "note": fields::table_note("Messages"),
     }))
+}
+
+/// How a text block's Data reads as a script: its lines, clauses and keywords, each with
+/// the words it takes (from [`daydream_nmr::script`]).
+fn script() -> Value {
+    let keywords: Map<String, Value> = daydream_nmr::script::KEYWORDS
+        .iter()
+        .map(|k| {
+            let words = daydream_nmr::script::args(k)
+                .split_whitespace()
+                .map(|w| w.trim_matches(['%', '~']))
+                .collect::<Vec<_>>()
+                .join(" ");
+            ((*k).to_string(), json!(words))
+        })
+        .collect();
+    json!({
+        "about": "Data is a script, one action per line. A room's Command Text line is words:clause:clause... (the words are what a player types: | between alternatives, a * lets the rest be cut short); the first line whose words match runs. A monster's or spell's block runs its lines as a whole. Clauses run left to right; a check that fails (takeitem, checkitem, minlevel, ...) shows its message and stops the line. Each keyword takes the numbers named here, space separated: msg is a Messages number (line 1 to the player, line 2 to the room with the player's name), item an Items number, block a Textblocks number, room map a room on a map, copper a price in copper farthings.",
+        "example": "give band to widow:takeitem 4 3487:message 3488:giveitem 2:addexp 300",
+        "keywords": keywords,
+        "source": "crates/daydream-nmr/src/script.rs (from silvermere-engine/src/scripts)",
+    })
 }

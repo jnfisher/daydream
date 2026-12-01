@@ -284,7 +284,7 @@
      "links": "Items"
     },
     "Para2": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked (the game locks it again at start)"
     },
     "Para3": {
      "means": "added to the pick-lock chance"
@@ -336,7 +336,7 @@
    },
    "7": {
     "Para1": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked"
     },
     "Para2": {
      "means": "added to the bash and pick-lock chances (above 0 it never locks)"
@@ -382,7 +382,7 @@
    },
    "11": {
     "Para1": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked"
     },
     "Para2": {
      "means": "added to the bash and pick-lock chances (above 0 it never locks)"
@@ -528,7 +528,8 @@
      "options": "WEAPON"
     },
     "Cost Type": {
-     "options": "COST_TYPE"
+     "options": "COST_TYPE",
+     "note": "The coin Cost is counted in (0 copper to 4 runic); shops add their MarkUp."
     },
     "Hit Msg": {
      "ref": "Messages"
@@ -553,6 +554,12 @@
     },
     "Read Msg": {
      "links": "Textblocks"
+    },
+    "Uses": {
+     "note": "Charges: a key or food loses one each use and is gone at 0; -1 never runs out."
+    },
+    "Gettable": {
+     "note": "1 lets players pick it up; 0 keeps it where it lies (signs, fixtures)."
     }
    }
   },
@@ -707,6 +714,38 @@
     },
     "Item #": {
      "ref": "Items"
+    },
+    "MarkUp": {
+     "note": "Percent added to an item's Cost in this shop's prices.",
+     "source": "silvermere-engine/src/shops"
+    },
+    "Max #": {
+     "note": "The most of the item the shop stocks; restocking stops there. 0 makes the slot a recycler: it sells only what players sold to it.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Normal #": {
+     "note": "How many are in stock now (live state, kept by silvermere once the shop is published); a new shop starts with this many.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen Time #": {
+     "note": "Minutes between restock rolls for the slot.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen Number#": {
+     "note": "How many are added on a restock roll that succeeds, up to Max #.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen %#": {
+     "note": "The chance in percent that a restock roll adds stock; 100 always.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Min Lvl": {
+     "note": "Training shops: the lowest level trained here. Other shops ignore it.",
+     "source": "silvermere-engine/src/progression/train.rs"
+    },
+    "Max Lvl": {
+     "note": "Training shops: the highest level trained here. Other shops ignore it.",
+     "source": "silvermere-engine/src/progression/train.rs"
     }
    }
   },
@@ -735,10 +774,13 @@
      "source": "silvermere-rules/src/spawn.rs (pool)"
     },
     "Placed Item #": {
-     "ref": "Items"
+     "ref": "Items",
+     "note": "An item put back in the room when the game starts, if it is not lying there already: in view when it can be picked up or has Visible Placed Item, hidden otherwise. Room Item # is what lies here now.",
+     "source": "silvermere-engine/src/monsters/mod.rs (preload_placed_items)"
     },
     "Room Item #": {
-     "ref": "Items"
+     "ref": "Items",
+     "note": "An item lying here now (live state: players take and drop them). A new room starts with these; to keep an item coming back, also set it as a Placed Item #."
     },
     "Hidden Item #": {
      "ref": "Items",
@@ -806,8 +848,8 @@
     },
     "Command Text": {
      "links": "Textblocks",
-     "note": "The text block of what players can type here: each line is words:clauses, its words matched against the typed line (| between alternatives, a * lets the rest be cut short), and the lines that match run in turn until one runs through.",
-     "source": "silvermere-engine/src/scripts/special.rs (room_command, perform_special_command)"
+     "note": "The text block of what players can type here: each line is words:clauses, its words matched against the typed line (| between alternatives, a * lets the rest be cut short), and the lines that match run in turn until one runs through. On a shop room, BUY runs it too after buying, and a buy no line matches is also said aloud (\"You say ...\"), so put a quest giver's commands in a room without a shop.",
+     "source": "silvermere-engine/src/scripts/special.rs (room_command, perform_special_command), silvermere-engine/src/commands/shop.rs (cmd_buy)"
     }
    },
    "note": "A room is keyed by Map Number and Room Number. Exits, Death Room, Exit Room and Control Room name rooms on the same map. A room spawns monsters whose Group equals its Mon Type and whose Index lies from Min Index to Max Index, up to Max Regen at a time; a Max Index of 0 spawns nothing."
@@ -860,6 +902,10 @@
      "links": "Textblocks",
      "note": "Of a monster's talk block (its Greet Txt), the text it says when greeted. Of a text a monster shows when asked about something, the block then run as a whole. Nothing else reads it.",
      "source": "silvermere-engine/src/commands/ask_greet.rs (ask_monster_a_question)"
+    },
+    "Data": {
+     "note": "The block's text or script, as describe_table's script section reads it. A long block goes on in the next Part #.",
+     "source": "crates/daydream-nmr/src/script.rs"
     }
    }
   }
@@ -979,7 +1025,7 @@
   },
   "28": {
    "name": "Magical",
-   "note": "Defines the magical potency of an item. Witchunters cannot use items with this flag. To make a non-magical item hit highly magical creatures, use the HitMagic flag."
+   "note": "Defines the magical potency of an item. Witchunters cannot use items with this flag. To make a non-magical item hit highly magical creatures, use the HitMagic flag. On a monster, it is how magical a weapon must be to hit it (after the attacker's HitMagic): a monster with Magical 1 cannot be hit with fists or an ordinary weapon, so leave it off low-level monsters."
   },
   "29": {
    "name": "Punch",
