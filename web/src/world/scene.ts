@@ -5,7 +5,7 @@
 // short stub in its direction ending in a chip; up and down exits are triangles on the room.
 // Names are drawn once per run of rooms that share one, more of them as you zoom in. Over them,
 // dotted wires: the links no exit draws (a script's teleport, a spell's, a remote action, a
-// death, hang-up or control room; wires.ts), for the selected rooms or for every room.
+// death or hang-up room; wires.ts), for the selected rooms or for every room.
 //
 // The camera holds still: new rooms from the server keep the view where it was. In Build mode
 // a room can be carried to a free cell; the page pins it there. A free cell or a join mark beside
@@ -242,7 +242,7 @@ const CHIP_WAYS = [6, 7, 4, 5, 2, 1, 3, 0];
 /** A fan of wires (of one kind, out of a room or into one) wider than this is drawn lighter, and without halos. */
 const SCATTER = 12;
 /** The symbol on each kind of wire. */
-const WIRE_ICON: Record<WireKind, IconName> = { teleport: 'wand', spell: 'sparkles', remote: 'radio', death: 'skull', hangup: 'log-out', control: 'crosshair' };
+const WIRE_ICON: Record<WireKind, IconName> = { teleport: 'wand', spell: 'sparkles', remote: 'radio', death: 'skull', hangup: 'log-out' };
 /** An arrowhead at (x, y) pointing at angle `a`, `s` long, added to `p`. */
 const arrowTo = (p: Path2D, x: number, y: number, a: number, s: number) => {
   p.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s);

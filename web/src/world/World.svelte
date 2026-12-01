@@ -456,7 +456,7 @@
     }
   }
 
-  const WIRE_NAMES: Record<WireKind, string> = { teleport: 'Teleport', spell: 'Spell teleport', remote: 'Remote action', death: 'Death room', hangup: 'Hang-up room', control: 'Control room' };
+  const WIRE_NAMES: Record<WireKind, string> = { teleport: 'Teleport', spell: 'Spell teleport', remote: 'Remote action', death: 'Death room', hangup: 'Hang-up room' };
 
   /** What a wire says when pointed at; `n` of them share a chip, to rooms of another map (or rooms this map lacks), or from one. */
   function wireTip(w: Wire, n = 1): { title: string; sub: string } {
@@ -471,7 +471,6 @@
     const go = w.to.map === map && !scene?.by.has(w.to.room) ? ` Map ${map} has no room ${w.to.room}.` : ' Click to go there.';
     if (w.kind === 'death') return { title: `Death room: ${b}`, sub: `Whoever dies in ${a} wakes in ${b} (its Death Room).${go}` };
     if (w.kind === 'hangup') return { title: `Hang-up room: ${b}`, sub: `Whoever leaves the game in ${a}, or hangs up, comes back in ${b} (its Exit Room).${go}` };
-    if (w.kind === 'control') return { title: `Control room: ${b}`, sub: `Its Max Area caps the monsters ${a} and the other rooms it controls spawn between them.${go}` };
     const t = w.target;
     const by = w.source?.table === 'Spells' ? `spell ${w.source.key[0]}, ${w.source.name || 'unnamed'}` : t?.table === 'Textblocks' ? `text block ${t.record}: ${t.what}` : 'its Remote Action exit';
     const how = setOff(w.when, a);
