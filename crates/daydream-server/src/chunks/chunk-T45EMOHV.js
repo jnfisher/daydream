@@ -1,0 +1,2 @@
+// Built from web/src by `npm run build` in web/. Do not edit. Licenses: /notices.txt
+import{Ea as o,Fa as e,Ia as t}from"./chunk-K52DVCBG.js";var p={name:"cloud-upload",size:24,node:[["path",{d:"M12 13v8"}],["path",{d:"M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"}],["path",{d:"m8 17 4-4 4 4"}]],aliases:["upload-cloud"]},i=p.node,n=new Set(["$$slots","$$events","$$legacy"]);function r(a,d){let s=o(d,n);t(a,e(()=>s,{get icon(){return p}}))}export{r as a};

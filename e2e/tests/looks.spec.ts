@@ -90,4 +90,16 @@ test.describe('on a phone', () => {
     await page.locator('a.rail-item', { hasText: 'Library' }).tap();
     await expect(page.locator('a.rail-item[aria-current=page]', { hasText: 'Library' })).toBeVisible();
   });
+
+  test("a save's toast stands clear of the rail and the card's list", async ({ app, page }) => {
+    const card = await app.record('Items', [14]);
+    await card.set('AC', 181);
+    await card.save();
+    const toast = page.locator('.toasts').getByText('Saved item 14');
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const rail = (await page.locator('#dd-rail').boundingBox())!;
+    const peek = (await page.locator('.peek').boundingBox())!;
+    expect(t.y + t.height).toBeLessThanOrEqual(Math.min(rail.y, peek.y));
+  });
 });

@@ -14,6 +14,7 @@
   import Trash from '@lucide/svelte/icons/trash';
   import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
   import type { Snippet } from 'svelte';
+  import HoldButton from '../shell/HoldButton.svelte';
   import { toShown } from '../ansi';
   import type { Cell, Plan, PlanChange, Plans } from '../api';
   import RefChip from '../library/RefChip.svelte';
@@ -49,6 +50,9 @@
   let { run, key, blocked = '', verb = 'Apply to', changing = 'changing', done, danger = false, list, onapplied, plain = false }: Props = $props();
 
   const FIRST = 60;
+  /** The most records one step keeps for undo (the store's MAX_RECORDS): a bigger run is only
+   * listed in the history, and Changes is the way back. */
+  const UNDO_MOST = 10_000;
 
   let plan = $state.raw<Plan | Plans | null>(null);
   /** The settings the preview shown was read for. */
@@ -58,7 +62,7 @@
   let error = $state('');
   let shown = $state(FIRST);
   /** What the last Apply did, until the settings change. */
-  let applied = $state<{ key: string; text: string } | null>(null);
+  let applied = $state<{ key: string; text: string; big: boolean } | null>(null);
   /** Bumped when the world changes under the page (an undo), so the preview is read again. */
   let world = $state(0);
   let asked = 0;
@@ -119,6 +123,16 @@
   const k = $derived(kindOf(plans.length === 1 ? plans[0]!.table : null));
   const noun = (n: number) => (n === 1 ? k.one : k.many).toLowerCase();
   const fresh = $derived(!!plan && read === key && !loading);
+  /** Too many records for Undo: the button is held, and Changes is the way back. */
+  const big = $derived(total > UNDO_MOST);
+  /** A press too short for the held button. */
+  let nudge = $state(false);
+  let nudged: ReturnType<typeof setTimeout> | undefined;
+  function short() {
+    nudge = true;
+    clearTimeout(nudged);
+    nudged = setTimeout(() => (nudge = false), 2600);
+  }
 
   /** The changes, a record at a time. */
   const records = $derived.by(() => {
@@ -150,11 +164,12 @@
       const r = await run(false);
       const step = r.step;
       sfx('tada');
-      const text = done('tables' in r ? r.tables.reduce((n, p) => n + p.records, 0) : r.records);
-      toast(text, step != null ? { action: 'Undo', onAction: () => void undo(step) } : {});
+      const n = 'tables' in r ? r.tables.reduce((m, p) => m + p.records, 0) : r.records;
+      const text = done(n);
+      toast(text, step != null && n <= UNDO_MOST ? { action: 'Undo', onAction: () => void undo(step) } : {});
       realmChanged();
       // after the world's change is told, which clears what an undo makes stale
-      applied = { key, text };
+      applied = { key, text, big: n > UNDO_MOST };
       onapplied?.();
     } catch (e) {
       sfx('nope');
@@ -172,7 +187,7 @@
   </div>
 
   {#if applied && applied.key === key}
-    <div class="callout ok"><CircleCheck size={16} /><span>{applied.text} It is one step in Changes, and Undo takes it back until you publish.</span></div>
+    <div class="callout ok"><CircleCheck size={16} /><span>{applied.text} {applied.big ? 'That is too many records for Undo: Changes can still put them back until you publish.' : 'It is one step in Changes, and Undo takes it back until you publish.'}</span></div>
   {/if}
 
   {#if blocked}
@@ -250,11 +265,21 @@
   {/if}
 
   <div class="go">
-    <button type="button" class="btn sticker {danger ? 'danger-go' : 'primary'}" disabled={!fresh || !total || busy} onclick={() => void apply()}>
+    {#snippet words()}
       {#if danger}<Trash size={16} />{:else}<Check size={16} />{/if}
       {busy ? 'Writing…' : total && fresh ? `${verb} ${total.toLocaleString()} ${noun(total)}` : verb.replace(/ to$/, '')}
-    </button>
-    <span class="faint">One step in Changes: Undo takes it all back until you publish.</span>
+    {/snippet}
+    {#if big}
+      <HoldButton onfire={() => void apply()} onshort={short} disabled={!fresh || !total || busy} describedby="run-note">{@render words()}</HoldButton>
+      <span class="faint note" class:nudge id="run-note"
+        >Hold the button to go on. {total.toLocaleString()} records are too many for Undo: Changes can still put them back until you publish.</span
+      >
+    {:else}
+      <button type="button" class="btn sticker {danger ? 'danger-go' : 'primary'}" disabled={!fresh || !total || busy} onclick={() => void apply()}>
+        {@render words()}
+      </button>
+      <span class="faint">One step in Changes: Undo takes it all back until you publish.</span>
+    {/if}
   </div>
 </section>
 
@@ -262,6 +287,10 @@
   .run { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .head { display: flex; align-items: baseline; gap: 10px; }
   .head h3 { margin: 0; font-size: 16px; }
+  .note { font-size: 12px; font-weight: 700; flex: 1 1 220px; }
+  .note.nudge { color: var(--ink); animation: shake .4s; }
+  @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) { .note.nudge { animation: none; } }
   .spin { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; }
   .spin :global(svg) { animation: turn 1s linear infinite; }
   @keyframes turn { to { transform: rotate(360deg); } }

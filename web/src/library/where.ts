@@ -156,3 +156,23 @@ export function groupReferences(refs: readonly Reference[], counted: Counted): G
     .sort((a, b) => a.order - b.order || a.table.localeCompare(b.table) || a.says.localeCompare(b.says))
     .map(({ says, table, rows }) => ({ says: says.replace('{n}', counted(table, rows.size)), table, rows: [...rows.values()] }));
 }
+
+/**
+ * What still names a record about to be deleted, in words ("2 shops and 3 monsters"), or ''
+ * when nothing does: each row once however many of its columns name it, the record itself left
+ * out. `more` says more rows name it than were read.
+ */
+export function stillNamedBy(refs: readonly Reference[], self: { table: string; key: Cell[] }, counted: Counted, more = false): string {
+  const rows = new Map<string, Set<string>>();
+  const own = keyText(self.key);
+  for (const r of refs) {
+    if (r.table === self.table && keyText(r.key) === own) continue;
+    let s = rows.get(r.table);
+    if (!s) rows.set(r.table, (s = new Set()));
+    s.add(keyText(r.key));
+  }
+  const parts = [...rows].sort(([a], [b]) => a.localeCompare(b)).map(([t, s]) => counted(t, s.size));
+  if (!parts.length) return '';
+  const said = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  return more ? `${said} (and more)` : said;
+}

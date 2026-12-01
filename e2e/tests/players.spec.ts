@@ -155,6 +155,19 @@ test.describe('users', () => {
     await app.changes.undo();
     await expect.poll(() => api.rowIfAny('Users', ['Dee'])).not.toBeNull();
   });
+
+  test('New takes a BBS name only as long as the game holds, and asks nothing before typing', async ({ app, page }) => {
+    await new Players(app).open();
+    await page.getByRole('button', { name: 'New' }).first().click();
+    const name = page.getByLabel('BBS Name');
+    await expect(name).toBeFocused();
+    await expect(page.getByText('Fill in')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add' })).toBeDisabled();
+    await page.keyboard.type('Averyveryverylongbbsnamethatgoesonandon');
+    expect((await name.inputValue()).length).toBe(30);
+    await page.getByRole('button', { name: 'Add' }).click();
+    await expect(page).toHaveURL(/#\/users\/Averyveryverylongbbsnamethatgo$/);
+  });
 });
 
 test.describe("NMR's user tools", () => {

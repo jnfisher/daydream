@@ -52,4 +52,6 @@ test("a typed key's problems are said", () => {
   assert.equal(keyProblem([''], [true], taken, 'Item'), 'Fill in every part of the key.');
   assert.equal(keyProblem(['1', '224'], [true, true], taken, 'Room'), 'Room 1/224 is there already.');
   assert.equal(keyProblem(['wave'], [false], taken, 'Action'), '');
+  assert.equal(keyProblem([''], [false], taken, 'User', ['BBS Name']), 'Fill in the BBS Name.');
+  assert.equal(keyProblem(['1', ' '], [true, true], taken, 'Room', ['Map Number', 'Room Number']), 'Fill in the Room Number.');
 });

@@ -215,13 +215,17 @@
 
   // ---- the fight ---------------------------------------------------------------------------
 
+  /** A box's number within what it takes: what is typed past it (or left blank) is not played. */
+  const within = (v: unknown, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
+  const level = $derived(within(me.level, 1, 255));
+  const stats = $derived(Object.fromEntries(Object.entries(me.stats).map(([k, v]) => [k, within(v, 0, 999)])) as typeof me.stats);
   const cls = $derived(clsV ? classOf(getter(clsV)) : null);
   const race = $derived(raceV ? raceOf(getter(raceV)) : null);
   const player = $derived.by((): Player | null => {
     if (!cls || !race) return null;
     return {
       name: me.name.trim() || 'Rowan',
-      c: { level: me.level, ...me.stats, randomhp: me.randomhp ?? averageRandomHp(me.level, cls.hplevel), encumpct: me.encumpct, evil: EVIL[me.align] },
+      c: { level, ...stats, randomhp: me.randomhp ?? averageRandomHp(level, cls.hplevel), encumpct: me.encumpct, evil: EVIL[me.align] },
       cls,
       race,
       weapon,
@@ -318,7 +322,7 @@
   const raceMin = (col: string) => Number(raceV?.[col]) || 0;
   const raceMax = (col: string) => Number(raceV?.[col.replace('Min', 'Max')]) || 255;
   const expMod = $derived((cls?.exp ?? 0) + (race?.exp ?? 0));
-  const expRows = $derived(Array.from({ length: 6 }, (_, i) => me.level + i).map((l) => ({ level: l, need: expNeeded(l, expMod), next: expNeeded(l + 1, expMod) - expNeeded(l, expMod) })));
+  const expRows = $derived(Array.from({ length: 6 }, (_, i) => level + i).map((l) => ({ level: l, need: expNeeded(l, expMod), next: expNeeded(l + 1, expMod) - expNeeded(l, expMod) })));
   const ATTACK_TYPE = ['', 'normal', 'spell', 'rob'];
   const killsIn = (hp: number, dmg: number) => (dmg > 0 ? Math.ceil(hp / dmg) : Infinity);
   /** Hit points of each side as a share of its most. */
@@ -339,7 +343,7 @@
       </header>
       <div class="grid2">
         <label class="f"><span>Name</span><input bind:value={me.name} maxlength="20" /></label>
-        <label class="f"><span>Level</span><input type="number" min="1" max="255" bind:value={me.level} class="num" /></label>
+        <label class="f"><span>Level</span><input type="number" min="1" max="255" bind:value={me.level} onchange={() => (me.level = level)} class="num" /></label>
         <label class="f">
           <span>Class</span>
           <select bind:value={me.cls}>{#each classes as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select>
@@ -353,7 +357,7 @@
         {#each STATS as [k, label, min] (k)}
           <label class="stat" title="{label}: {raceMin(min)} to {raceMax(min)} for this race at the start">
             <span>{label}</span>
-            <input type="number" min="0" max="999" bind:value={me.stats[k]} class="num" />
+            <input type="number" min="0" max="999" bind:value={me.stats[k]} onchange={() => (me.stats[k] = stats[k])} class="num" />
           </label>
         {/each}
       </div>
@@ -395,7 +399,7 @@
         </div>
         <div class="kit-row">
           <span class="lbl">Rolled HP</span>
-          <label class="check"><input type="checkbox" checked={me.randomhp === null} onchange={(e) => (me.randomhp = e.currentTarget.checked ? null : averageRandomHp(me.level, cls?.hplevel ?? 0))} /> the average</label>
+          <label class="check"><input type="checkbox" checked={me.randomhp === null} onchange={(e) => (me.randomhp = e.currentTarget.checked ? null : averageRandomHp(level, cls?.hplevel ?? 0))} /> the average</label>
           {#if me.randomhp !== null}<input type="number" class="num" min="0" bind:value={me.randomhp} aria-label="Hit points rolled in training" />{/if}
           <span class="faint small">0 to {cls?.hplevel ?? 0} a level after the first</span>
         </div>
@@ -430,7 +434,7 @@
               <span class="eyebrow">Attack {a.slot + 1}</span>
               <span class="pill">{a.share}% of blows</span>
               {#if a.type === 1}
-                <span>hits you <b>{pct(a.hit)}</b>{#if a.dodge}, you dodge <b>{pct(a.dodge)}</b>{/if}</span>
+                <span>lands <b>{pct(a.hit)}</b> of its blows{#if a.dodge}, and you dodge <b>{pct(a.dodge)}</b> of those{/if}</span>
                 <span class="faint">{a.min}–{a.max}, {a.blows} a round</span>
               {:else if a.type === 2}
                 {@const s = spells.get(monster?.attacks[a.slot]?.acc ?? 0)}
@@ -480,7 +484,7 @@
         <span><b>{fmt1(sheet.you.dr / 10)}</b>DR</span>
         <span><b>{sheet.you.dodge}</b>Dodge</span>
         <span><b>{sheet.you.mr}</b>MR</span>
-        <span><b>{fmt(expNeeded(me.level + 1, expMod) - expNeeded(me.level, expMod))}</b>exp to {me.level + 1}</span>
+        <span><b>{fmt(expNeeded(level + 1, expMod) - expNeeded(level, expMod))}</b>exp to {level + 1}</span>
       </div>
     </section>
 
@@ -579,7 +583,7 @@
         <thead><tr><th>Level</th><th>Experience to be it</th><th>To the next</th></tr></thead>
         <tbody>
           {#each expRows as r (r.level)}
-            <tr class:now={r.level === me.level}><td class="tnum">{r.level}</td><td class="tnum">{fmt(r.need)}</td><td class="tnum">{fmt(r.next)}</td></tr>
+            <tr class:now={r.level === level}><td class="tnum">{r.level}</td><td class="tnum">{fmt(r.need)}</td><td class="tnum">{fmt(r.next)}</td></tr>
           {/each}
         </tbody>
       </table>

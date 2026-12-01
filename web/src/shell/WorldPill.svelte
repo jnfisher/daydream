@@ -15,7 +15,7 @@
   const name = $derived(c ? (c.label ?? c.realm_dir.split(/[\\/]/).filter(Boolean).pop() ?? c.realm_dir) : 'No world open');
   // a realm folder Daydream made is edited where it is: no game's own files (as Worlds shows it)
   const realmFolder = $derived(!!c && (!c.kind || (c.kind === 'db' && !c.live && !c.copy)));
-  const kind = $derived(c?.kind && !realmFolder ? KINDS[c.kind] : 'A realm folder');
+  const kind = $derived(!c ? 'Pick one to edit' : c.kind && !realmFolder ? KINDS[c.kind] : 'A realm folder');
   const Engine = $derived(realmFolder ? FolderOpen : c?.kind === 'silvermere' ? Server : c?.kind === 'db' ? Terminal : HardDrive);
   const run = $derived(app.running === true ? 'running' : app.running === false ? 'stopped' : null);
   const waiting = $derived(app.changes?.changes.length ?? 0);
@@ -47,8 +47,8 @@
         {#if c.kind}<p class="how">{how({ kind: c.kind, live: !!c.live, copy: !!c.copy })}</p>{/if}
       {/if}
       <div class="menu-sep"></div>
-      <a class="menu-item" href="#/publish" onclick={() => (open = false)}><CloudUpload size={16} /><span>Publish…<span class="sub">Review the changes and write them into the game</span></span></a>
-      <a class="menu-item" href="#/worlds" onclick={() => (open = false)}><FolderOpen size={16} /><span>Open another world…<span class="sub">Every game Daydream found on this computer</span></span></a>
+      {#if c}<a class="menu-item" href="#/publish" onclick={() => (open = false)}><CloudUpload size={16} /><span>Publish…<span class="sub">Review the changes and write them into the game</span></span></a>{/if}
+      <a class="menu-item" href="#/worlds" onclick={() => (open = false)}><FolderOpen size={16} /><span>{c ? 'Open another world…' : 'Open a world…'}<span class="sub">Every game Daydream found on this computer</span></span></a>
     </Popover.Content>
   </Popover.Portal>
 </Popover.Root>
