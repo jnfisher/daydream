@@ -105,8 +105,8 @@ export function hashDir(dir: string): Record<string, string> {
   return out;
 }
 
-/** A process that looks like a game host (`MBBSEmu`, `WGSERVER`) running in `dir`: a copy of
- * `sleep` by that name, started there. Linux and macOS only. */
+/** A process that looks like a game host (`MBBSEmu`, `WGSERVER`) running in `dir`: a
+ * shell script by that name, started there. Linux and macOS only. */
 export class FakeGame {
   private child: ChildProcess;
   readonly exe: string;
@@ -114,9 +114,12 @@ export class FakeGame {
     // the program lives outside the game folder, so only its working folder ties it there
     const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'daydream-e2e-game-'));
     this.exe = path.join(bin, name);
-    fs.copyFileSync(fs.existsSync('/bin/sleep') ? '/bin/sleep' : '/usr/bin/sleep', this.exe);
+    // a script, not a copy of sleep: where sleep is a multi-call coreutils (Ubuntu 26.04's
+    // uutils), a copy named WGSERVER is not a program it knows and exits at once. The kernel
+    // names a script's process after the script; the loop leaves no long sleep behind it
+    fs.writeFileSync(this.exe, '#!/bin/sh\nwhile :; do sleep 1; done\n');
     fs.chmodSync(this.exe, 0o755);
-    this.child = spawn(this.exe, ['600'], { cwd: dir, stdio: 'ignore' });
+    this.child = spawn(this.exe, [], { cwd: dir, stdio: 'ignore' });
   }
   get pid() {
     return this.child.pid!;
