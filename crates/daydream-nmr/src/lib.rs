@@ -13,8 +13,8 @@
 
 #![forbid(unsafe_code)]
 
-#[rustfmt::skip]
 pub mod baseline;
+#[rustfmt::skip]
 pub mod columns;
 #[rustfmt::skip]
 pub mod players;
