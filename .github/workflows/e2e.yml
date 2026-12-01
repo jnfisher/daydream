@@ -2,7 +2,7 @@ name: Browser tests
 
 # The Playwright suite in e2e/ (the real server in Chromium, each test on its own copy of the
 # stock world). What runs when:
-# - every pull request: a smoke run (`npm run test:smoke`, about 30 tests), in parallel with CI;
+# - every pull request: a smoke run (`npm run test:smoke`, about 50 tests), in parallel with CI;
 # - pull requests that touch the UI, the server or the tests, pushes to main that do, nightly,
 #   and by hand: the whole suite, split over two runners (the smoke run is then skipped, as
 #   the whole suite holds it).

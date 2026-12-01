@@ -84,7 +84,7 @@ The stock world has no players, bank books or gangs: add them in `prepare` or th
 `.github/workflows/e2e.yml` builds the server once and hands it to the test jobs, which build
 nothing; the stock package, silvermere's release and Chromium are cached.
 
-- Every pull request: `npm run test:smoke` (about 40 tests: the harness, Library, Home and
+- Every pull request: `npm run test:smoke` (about 50 tests: the harness, Library, Home and
   search, the themes, Story and the Combat lab), about a minute of tests, beside CI.
 - Pull requests touching `web/`, `e2e/`, `crates/daydream-server/` or the workflow, pushes to
   main that do, nightly and by hand (Actions → Browser tests → Run workflow): the whole suite,
