@@ -436,7 +436,7 @@ fn tool_list(silvermere: bool) -> Value {
         }));
         tools.push(json!({
             "name": "silvermere_export",
-            "description": "Writes the realm's world (rooms, items, monsters, spells, classes, races, shops, messages, text blocks, actions) into the silvermere database, as silvermere's import does. silvermere must be stopped. Its live state (room floors, shop stock, monster kills) is kept unless reset_state.",
+            "description": "Writes the realm's world (rooms, items, monsters, spells, classes, races, shops, messages, text blocks, actions) into the silvermere database, as silvermere's import does. silvermere must be stopped. Its live state (room floors, shop stock, monster kills) is kept unless reset_state. The report counts per table the rows new (inserted), changed (updated), already the same (unchanged) and deleted.",
             "inputSchema": { "type": "object", "properties": {
                 "dry_run": dry,
                 "reset_state": { "type": "boolean", "description": "Rewrite the live state of rows silvermere has from the realm" },

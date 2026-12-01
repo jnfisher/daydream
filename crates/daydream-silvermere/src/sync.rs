@@ -59,6 +59,12 @@ pub(crate) trait Kind {
     async fn put_many(db: &Db, rows: &[Self::Row], state: StateWrite) -> DbResult<()>;
     /// `DELETE ... WHERE` and its arguments for one key.
     fn delete(row: &Self::Row) -> (String, Vec<KeyArg>);
+    /// `row` as silvermere holds it after a write that keeps the live state of `live`, the
+    /// row it had (room floors, monster kills, items in play, shop stock): what
+    /// [`StateWrite::CreateMissing`] leaves.
+    fn with_live(row: &Self::Row, _live: &Self::Row) -> Self::Row {
+        row.clone()
+    }
 
     /// Decodes a stored record.
     fn decode(raw: &[u8], set: LayoutSet) -> std::result::Result<Self::Rec, DecodeError> {
@@ -108,6 +114,7 @@ macro_rules! numbered {
     (
         $kind:ident, $name:literal, $table:ident, $row:ty, $rec:ty, $to:expr, $apply:expr,
         $repo:ident, |$db:ident, $rows:ident, $state:ident| $put:expr
+        $(, live |$row_:ident, $live_:ident| $keep:expr)?
     ) => {
         pub(crate) struct $kind;
         impl Kind for $kind {
@@ -134,6 +141,11 @@ macro_rules! numbered {
             fn delete(row: &$row) -> (String, Vec<KeyArg>) {
                 by_number($name, i64::from(row.number.0))
             }
+            $(
+                fn with_live($row_: &$row, $live_: &$row) -> $row {
+                    $keep
+                }
+            )?
         }
     };
 }
@@ -147,7 +159,13 @@ numbered!(
     decode::to_item,
     rec::apply_item,
     items,
-    |db, rows, state| db.items().put_many(rows, state).await
+    |db, rows, state| db.items().put_many(rows, state).await,
+    live | row,
+    live | {
+        let mut row = row.clone();
+        row.active = live.active;
+        row
+    }
 );
 numbered!(
     Spells,
@@ -191,7 +209,15 @@ numbered!(
     decode::to_shop,
     rec::apply_shop,
     shops,
-    |db, rows, state| db.shops().put_many(rows, state).await
+    |db, rows, state| db.shops().put_many(rows, state).await,
+    live | row,
+    live | {
+        let mut row = row.clone();
+        for (slot, had) in row.stock.iter_mut().zip(live.stock.iter()) {
+            slot.qty = had.qty;
+        }
+        row
+    }
 );
 numbered!(
     Messages,
@@ -229,6 +255,17 @@ impl Kind for Monsters {
     fn delete(row: &KnownMonster) -> (String, Vec<KeyArg>) {
         by_number("monsters", i64::from(row.number.0))
     }
+    fn with_live(row: &KnownMonster, live: &KnownMonster) -> KnownMonster {
+        let mut row = row.clone();
+        row.curalive = live.curalive;
+        row.killed_at = live.killed_at;
+        // silvermere keeps only the drop slots that name an item
+        for slot in row.items.iter_mut().filter(|s| s.item.0 == 0) {
+            slot.uses = 0;
+            slot.pct = 0;
+        }
+        row
+    }
 }
 
 pub(crate) struct Rooms;
@@ -260,6 +297,11 @@ impl Kind for Rooms {
                 KeyArg::Int(i64::from(row.key.room.0)),
             ],
         )
+    }
+    fn with_live(row: &Room, live: &Room) -> Room {
+        let mut row = row.clone();
+        crate::db::repo::rooms::RoomState::of(live).apply_to(&mut row);
+        row
     }
 }
 
@@ -388,9 +430,10 @@ pub struct TableReport {
     pub table: &'static str,
     /// Rows the destination did not have.
     pub inserted: usize,
-    /// Rows the destination had, written again (an export) or changed (an import).
+    /// Rows the destination had that differ from the source's: changed.
     pub updated: usize,
-    /// Records that were already the same (an import only).
+    /// Rows the destination had that are already the source's. (An export writes them
+    /// again all the same, keeping their live state.)
     pub unchanged: usize,
     /// Rows the destination had and the source does not.
     pub deleted: usize,
@@ -474,11 +517,16 @@ pub(crate) async fn export_table<K: Kind>(
         ..TableReport::default()
     };
     let theirs: HashMap<String, &K::Row> = have.iter().map(|r| (K::key(r), r)).collect();
+    // a row is unchanged when the write leaves it as it is: its live state kept unless reset
+    let same = |had: &K::Row, row: &K::Row| match opts.state {
+        State::Keep => K::with_live(row, had) == *had,
+        State::Reset => row == had,
+    };
     for row in &t.rows {
-        if theirs.contains_key(&K::key(row)) {
-            report.updated += 1;
-        } else {
-            report.inserted += 1;
+        match theirs.get(&K::key(row)) {
+            Some(had) if same(had, row) => report.unchanged += 1,
+            Some(_) => report.updated += 1,
+            None => report.inserted += 1,
         }
     }
     let gone: Vec<&K::Row> = have
