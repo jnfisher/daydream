@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 use daydream_store::Realm;
 use daydream_types::records::LayoutSet;
 
+use crate::baseline::{self, Print};
 use crate::data::NmrRows;
 use crate::export::export_table;
 use crate::modify::{ModifyError, Plan, Step, cell, collect, num, slots};
@@ -93,7 +94,7 @@ impl Check {
     }
 
     /// How much what it finds matters.
-    fn level(self) -> Level {
+    pub fn level(self) -> Level {
         match self {
             Check::Uses | Check::BlankBlows | Check::Exits => Level::Warn,
             Check::DropUses | Check::Leftovers | Check::Spaces => Level::Note,
@@ -136,6 +137,15 @@ pub struct Found {
     pub list: Vec<Rec>,
     /// What its fix could not put right, as NMR logs it (an item with uses but no recharge).
     pub notes: Vec<String>,
+    /// Every record it is about, with the prints of its values ([`crate::baseline`]).
+    pub items: Vec<Item>,
+}
+
+/// A record a check is about, and the prints of what it found there (one a value).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Item {
+    pub rec: Rec,
+    pub prints: Vec<Print>,
 }
 
 /// Why the checks cannot be made.
@@ -153,15 +163,18 @@ pub enum HealthError {
 pub fn report(realm: &Realm, layout: LayoutSet) -> Result<Vec<Found>, HealthError> {
     let mut out = Vec::new();
     for check in Check::ALL {
-        let ((records, values, list), notes) = match check {
+        let (items, notes) = match check {
             Check::Exits => (exits(realm, layout)?, Vec::new()),
             Check::Limited => (limited(realm, layout)?, Vec::new()),
             _ => {
                 let plans = fix(realm, check, layout)?;
                 let notes = plans.iter().flat_map(|p| p.notes.clone()).collect();
-                (of_plans(&plans), notes)
+                (of_plans(check, &plans), notes)
             }
         };
+        let records = items.len();
+        let values = items.iter().map(|i| i.prints.len()).sum();
+        let list = items.iter().take(LISTED).map(|i| i.rec.clone()).collect();
         let level = if records == 0 {
             Level::Ok
         } else {
@@ -174,6 +187,7 @@ pub fn report(realm: &Realm, layout: LayoutSet) -> Result<Vec<Found>, HealthErro
             values,
             list,
             notes,
+            items,
         });
     }
     Ok(out)
@@ -220,26 +234,47 @@ pub fn fix(realm: &Realm, check: Check, layout: LayoutSet) -> Result<Vec<Plan>, 
     Ok(plans.into_iter().filter(|p| p.records() > 0).collect())
 }
 
-/// Records, values and the first records listed, from what plans change.
-fn of_plans(plans: &[Plan]) -> (usize, usize, Vec<Rec>) {
-    let records = plans.iter().map(Plan::records).sum();
-    let values = plans.iter().map(|p| p.changes.len()).sum();
-    let mut list: Vec<Rec> = Vec::new();
+/// Each record plans change, with the prints of its values, in the plans' order.
+fn of_plans(check: Check, plans: &[Plan]) -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    let mut at: HashMap<(&'static str, Vec<i64>), usize> = HashMap::new();
     for p in plans {
         let Some(t) = schema::table(&p.table) else {
             continue;
         };
         for c in &p.changes {
-            if list.len() >= LISTED {
-                break;
-            }
             let key: Vec<i64> = c.key.iter().map(|v| num(v) as i64).collect();
-            if !list.iter().any(|r| r.table == t.name && r.key == key) {
-                list.push(Rec { table: t.name, key });
-            }
+            let print = baseline::of_change(check.id(), t.name, c);
+            let i = *at.entry((t.name, key.clone())).or_insert_with(|| {
+                items.push(Item {
+                    rec: Rec { table: t.name, key },
+                    prints: Vec::new(),
+                });
+                items.len() - 1
+            });
+            items[i].prints.push(print);
         }
     }
-    (records, values, list)
+    items
+}
+
+/// The plans that put `check` right on what `keep` keeps of it, by each value's print: the
+/// rest of each record is left as it is.
+pub fn fix_only(
+    realm: &Realm,
+    check: Check,
+    layout: LayoutSet,
+    keep: impl Fn(Print) -> bool,
+) -> Result<Vec<Plan>, HealthError> {
+    let mut plans = fix(realm, check, layout)?;
+    for p in &mut plans {
+        let Some(t) = schema::table(&p.table) else {
+            continue;
+        };
+        let name = t.name;
+        p.retain(t, |c| keep(baseline::of_change(check.id(), name, c)));
+    }
+    Ok(plans.into_iter().filter(|p| p.records() > 0).collect())
 }
 
 /// The table and its rows.
@@ -395,7 +430,7 @@ pub fn trim_end(parts: &[&str]) -> Option<Vec<String>> {
 
 /// Rooms with exits to rooms the world does not have: a map change's exit leads to a room of
 /// the map its first parameter names, any other to a room of its own map.
-fn exits(realm: &Realm, layout: LayoutSet) -> Result<(usize, usize, Vec<Rec>), HealthError> {
+fn exits(realm: &Realm, layout: LayoutSet) -> Result<Vec<Item>, HealthError> {
     let (t, rows) = load(realm, "Rooms", layout)?;
     let (map, room) = (at(&rows, "Map Number")?, at(&rows, "Room Number")?);
     let family = |stem: &str| -> Result<Vec<usize>, HealthError> {
@@ -407,36 +442,36 @@ fn exits(realm: &Realm, layout: LayoutSet) -> Result<(usize, usize, Vec<Rec>), H
         .iter()
         .map(|r| (num(&r[map]) as i64, num(&r[room]) as i64))
         .collect();
-    let (mut records, mut values, mut list) = (0, 0, Vec::new());
+    let mut items = Vec::new();
     for r in &rows.rows {
         let own = num(&r[map]) as i64;
-        let lost = (0..10)
-            .filter(|&d| {
-                let n = num(&r[to[d]]) as i64;
+        let n = num(&r[room]) as i64;
+        let prints: Vec<Print> = (0..10)
+            .filter_map(|d| {
+                let to = num(&r[to[d]]) as i64;
                 let m = if num(&r[kind[d]]) as i64 == MAP_CHANGE {
                     num(&r[para1[d]]) as i64
                 } else {
                     own
                 };
-                n > 0 && !have.contains(&(m, n))
+                (to > 0 && !have.contains(&(m, to))).then(|| baseline::of_exit(own, n, d, m, to))
             })
-            .count();
-        if lost > 0 {
-            records += 1;
-            values += lost;
-            if list.len() < LISTED {
-                list.push(Rec {
+            .collect();
+        if !prints.is_empty() {
+            items.push(Item {
+                rec: Rec {
                     table: t.name,
                     key: key_of(t, &rows, r),
-                });
-            }
+                },
+                prints,
+            });
         }
     }
-    Ok((records, values, list))
+    Ok(items)
 }
 
 /// Items with a game limit and a name, as NMR's Limited Item List has them.
-fn limited(realm: &Realm, layout: LayoutSet) -> Result<(usize, usize, Vec<Rec>), HealthError> {
+fn limited(realm: &Realm, layout: LayoutSet) -> Result<Vec<Item>, HealthError> {
     let (t, rows) = load(realm, "Items", layout)?;
     let (name, limit) = (at(&rows, "Name")?, at(&rows, "Game Limit")?);
     let named = |v: &Value| matches!(v, Value::Text(s) if !s.trim().is_empty());
@@ -445,15 +480,17 @@ fn limited(realm: &Realm, layout: LayoutSet) -> Result<(usize, usize, Vec<Rec>),
         .iter()
         .filter(|r| num(&r[limit]) != 0.0 && named(&r[name]))
         .collect();
-    let list = all
+    Ok(all
         .iter()
-        .take(LISTED)
-        .map(|r| Rec {
-            table: t.name,
-            key: key_of(t, &rows, r),
+        .map(|r| {
+            let key = key_of(t, &rows, r);
+            let print = baseline::fnv(&format!("health|limited|{key:?}"));
+            Item {
+                rec: Rec { table: t.name, key },
+                prints: vec![print],
+            }
         })
-        .collect();
-    Ok((all.len(), all.len(), list))
+        .collect())
 }
 
 #[cfg(test)]

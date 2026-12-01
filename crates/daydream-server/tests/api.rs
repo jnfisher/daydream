@@ -1880,6 +1880,38 @@ async fn the_health_checks_find_and_fix_in_one_step() {
         serde_json::json!([{"table": "Races", "key": [1]}])
     );
     assert_eq!(leftovers["fix"], "Clear leftover ability values");
+    // the stock world has no such value there, so it is news
+    assert_eq!(leftovers["new"]["records"], 1, "{leftovers}");
+    assert_eq!(leftovers["new"]["level"], "note");
+    assert_eq!(leftovers["stock"]["records"], 0);
+
+    // left alone, it stops being news; brought back, it is again
+    let leave = |body: Value| send(dir.path(), "POST", "/api/checks/leave", body);
+    let (status, body) = leave(serde_json::json!({"check": "leftovers"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["left"], 1);
+    let (_, body) = get(dir.path(), "/api/checks/health").await;
+    let leftovers = check(&body, "leftovers");
+    assert_eq!(leftovers["new"]["records"], 0, "{leftovers}");
+    assert_eq!(leftovers["left"]["records"], 1);
+    let (status, body) = send(
+        dir.path(),
+        "POST",
+        "/api/checks/health/fix",
+        serde_json::json!({"check": "leftovers", "only": "new", "dry_run": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["records"], 0,
+        "only the news, and there is none: {body}"
+    );
+    let (_, body) = leave(serde_json::json!({"check": "leftovers", "leave": false})).await;
+    assert_eq!(body["left"], 0, "{body}");
+    let (_, body) = get(dir.path(), "/api/checks/health").await;
+    assert_eq!(check(&body, "leftovers")["new"]["records"], 1, "{body}");
+    let (status, body) = leave(serde_json::json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
     let fix = |body: Value| send(dir.path(), "POST", "/api/checks/health/fix", body);
     let (status, body) = fix(serde_json::json!({"check": "leftovers", "dry_run": true})).await;

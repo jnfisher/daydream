@@ -473,7 +473,14 @@ export interface CheckInfo {
   warn: number;
   note: number;
   ok: number;
+  /** Findings (not `ok`) the stock 1.11p world has too, left out of the counts. */
+  stock: number;
+  /** Findings (not `ok`) left alone, left out of the counts. */
+  left: number;
 }
+
+/** Where a finding stands: news, one the stock 1.11p world has too, or one left alone. */
+export type Standing = 'new' | 'stock' | 'left';
 
 /**
  * What a check found about one record: something players meet (`warn`), something worth a
@@ -493,6 +500,9 @@ export interface Finding {
   suggest: string[];
   /** It all as plain text. */
   text: string;
+  /** What it says about which record, hashed (hex): what Leave it keeps. */
+  print: string;
+  standing: Standing;
 }
 
 /** A health check across the world (`/api/checks/health`): what is wrong that has a sure fix,
@@ -513,6 +523,19 @@ export interface Health {
   notes: string[];
   /** The history's name for its fix; null when it has no sure fix. */
   fix: string | null;
+  /** What it found, split by where it stands: the news, what the stock world has too, and
+   * what was left alone. */
+  new: HealthPart;
+  stock: HealthPart;
+  left: HealthPart;
+}
+
+/** Part of what a health check found. */
+export interface HealthPart {
+  level: Health['level'];
+  records: number;
+  values: number;
+  list: { table: string; key: number[] }[];
 }
 
 /** What putting a health check right did (or, as a preview, would do). */
@@ -625,7 +648,7 @@ export const api = {
   ownMessage: (table: string, key: Cell[], number: number) =>
     call<{ number: number; lines: string[]; columns: string[]; swapped: number }>('POST', '/api/messages/own', { table, key, number }),
   /** The checks that read the wiring: each with its counts, and a page of findings, warnings first. */
-  checks: (q: { check?: CheckId; level?: Finding['level'][]; offset?: number; limit?: number } = {}) =>
+  checks: (q: { check?: CheckId; level?: Finding['level'][]; offset?: number; limit?: number; stock?: 'show' } = {}) =>
     call<Checks>(
       'GET',
       `/api/checks?${new URLSearchParams({
@@ -633,6 +656,7 @@ export const api = {
         ...(q.level ? { level: q.level.join(',') } : {}),
         offset: String(q.offset ?? 0),
         limit: String(q.limit ?? 50),
+        ...(q.stock ? { stock: q.stock } : {}),
       })}`,
     ),
   /** The findings about one record, or resting on it. */
@@ -641,7 +665,12 @@ export const api = {
   /** The health checks, in the order Home shows them. */
   health: () => call<{ checks: Health[] }>('GET', '/api/checks/health'),
   /** Puts a health check right as one step of the history. */
-  healthFix: (check: HealthId, dryRun = false) => call<HealthFix>('POST', '/api/checks/health/fix', { check, dry_run: dryRun }, dryRun),
+  healthFix: (check: HealthId, dryRun = false, only?: Standing) =>
+    call<HealthFix>('POST', '/api/checks/health/fix', { check, dry_run: dryRun, ...(only ? { only } : {}) }, dryRun),
+  /** Leaves a health check's news alone, or wiring findings by their prints (or, with `leave`
+   * false, brings them back). */
+  leave: (what: { check?: HealthId; prints?: string[] }, leave = true) =>
+    call<{ left: number }>('POST', '/api/checks/leave', { ...what, leave }, true),
   /** NMR's lists: every limited item and where its copies are. */
   limitedItems: (scan: Scan) => call<{ items: LimitedItem[] }>('GET', `/api/reports/limited-items?${scanned(scan)}`),
   /** Every place one item is. */
