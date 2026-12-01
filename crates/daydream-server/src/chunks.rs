@@ -15,7 +15,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "Story-U75VXK34.js" => include_str!("chunks/Story-U75VXK34.js"),
         "UserTools-LUXXC524.js" => include_str!("chunks/UserTools-LUXXC524.js"),
         "Workshop-TGKWFCME.js" => include_str!("chunks/Workshop-TGKWFCME.js"),
-        "World-VMCDDLQ2.js" => include_str!("chunks/World-VMCDDLQ2.js"),
+        "World-7JEJCMT5.js" => include_str!("chunks/World-7JEJCMT5.js"),
         "WorldView-64SBWAZI.js" => include_str!("chunks/WorldView-64SBWAZI.js"),
         "chunk-22Q5DVK2.js" => include_str!("chunks/chunk-22Q5DVK2.js"),
         "chunk-2DCTWDA5.js" => include_str!("chunks/chunk-2DCTWDA5.js"),
@@ -110,7 +110,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "parts-66R7W2D4.js" => include_str!("chunks/parts-66R7W2D4.js"),
         "parts-LRTFLYA2.js" => include_str!("chunks/parts-LRTFLYA2.js"),
         "picking-WCWUA7S4.js" => include_str!("chunks/picking-WCWUA7S4.js"),
-        "stamping-2FEZ7ZBX.js" => include_str!("chunks/stamping-2FEZ7ZBX.js"),
+        "stamping-AGPFYHV7.js" => include_str!("chunks/stamping-AGPFYHV7.js"),
         "transfers-OFV4H2GN.js" => include_str!("chunks/transfers-OFV4H2GN.js"),
         _ => return None,
     })

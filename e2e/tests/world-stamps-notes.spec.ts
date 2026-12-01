@@ -75,6 +75,44 @@ test.describe('stamps', () => {
     expect(await world.place(5)).toEqual(expect.objectContaining({ x: at.x, y: at.y + 5 }));
   });
 
+  test('Q and E turn the stamp both ways, the map hint shows them, and the drawer has a button for each', async ({ page, api }) => {
+    const { world, maps, at } = await seeded(page, api);
+    const drawer = new StampDrawer(page, world);
+    await drawer.open();
+    await drawer.pick('Corridor');
+    const hint = page.locator('.map-hint');
+    await expect(hint).toContainText('Stamp');
+    await expect(hint.locator('.kbd', { hasText: /^Q$/ })).toBeVisible();
+    await expect(hint.locator('.kbd', { hasText: /^E$/ })).toBeVisible();
+    await expect(drawer.root.getByRole('button', { name: 'Turn left' })).toBeVisible();
+    await expect(drawer.root.getByRole('button', { name: 'Turn right' })).toBeVisible();
+    // Q: a quarter counter-clockwise, so the corridor runs north
+    await world.keys('BracketLeft');
+    await world.keys('q');
+    await drawer.putAt(at.x, at.y - 2);
+    await world.saved(/^Stamped a corridor: 4 rooms 30\/2–5/);
+    for (let n = 2; n < 5; n++) {
+      expect(await maps.exit(M, n, DIR.N)).toBe(n + 1);
+      expect(await maps.exit(M, n + 1, DIR.S)).toBe(n);
+    }
+    expect(await world.place(5)).toEqual(expect.objectContaining({ x: at.x, y: at.y - 5 }));
+    // put away and picked up again, it is upright; E twice, then the Turn left button: one
+    // quarter clockwise in all, so the next runs south
+    await drawer.shape('Corridor').click();
+    await expect(drawer.shape('Corridor')).toHaveAttribute('aria-selected', 'false');
+    await drawer.pick('Corridor');
+    await world.keys('e');
+    await world.keys('e');
+    await drawer.root.getByRole('button', { name: 'Turn left' }).click();
+    await drawer.putAt(at.x + 3, at.y + 2);
+    await world.saved(/^Stamped a corridor: 5 rooms 30\/6–10/);
+    for (let n = 6; n < 10; n++) {
+      expect(await maps.exit(M, n, DIR.S)).toBe(n + 1);
+      expect(await maps.exit(M, n + 1, DIR.N)).toBe(n);
+    }
+    expect(await world.place(10)).toEqual(expect.objectContaining({ x: at.x + 3, y: at.y + 6 }));
+  });
+
   test('a stamp over a room joins it rather than making one there', async ({ page, api }) => {
     const { world, maps, at } = await seeded(page, api);
     const drawer = new StampDrawer(page, world);

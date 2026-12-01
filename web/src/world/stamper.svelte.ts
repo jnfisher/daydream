@@ -77,7 +77,7 @@ export class Stamper implements MapTool {
       h.say(
         h.coarse
           ? `${k.name}: tap the map to aim it, and tap it again to put it down.`
-          : `${k.name}: click the map to put it down. R turns it, X and Y mirror it${k.sizes.length ? ', [ and ] size it' : ''}.`,
+          : `${k.name}: click the map to put it down. Q and E turn it, X and Y mirror it${k.sizes.length ? ', [ and ] size it' : ''}.`,
         true,
       );
     } else {
@@ -107,9 +107,9 @@ export class Stamper implements MapTool {
     this.reghost();
   }
 
-  /** A quarter turn clockwise, as the map shows it. */
-  rotate(): void {
-    this.way = { ...this.way, turns: (this.way.turns + 1) % 4 };
+  /** A quarter turn clockwise as the map shows it (`by` -1: counter-clockwise). */
+  rotate(by: 1 | -1 = 1): void {
+    this.way = { ...this.way, turns: (this.way.turns + by + 4) % 4 };
     this.reghost();
   }
 
@@ -166,7 +166,9 @@ export class Stamper implements MapTool {
       this.reghost();
     } else if (e.key === 'Enter') {
       if (this.aim) this.put(this.aim[0], this.aim[1], { shift: e.shiftKey, alt: false });
-    } else if (key === 'r') this.rotate();
+    } else if (e.ctrlKey || e.metaKey) return false;
+    else if (key === 'q') this.rotate(-1);
+    else if (key === 'e' || key === 'r') this.rotate();
     else if (key === 'x') this.flip('x');
     else if (key === 'y') this.flip('y');
     else if (e.key === '[') this.size(0, -1);
