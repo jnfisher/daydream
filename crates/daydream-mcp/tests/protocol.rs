@@ -196,7 +196,16 @@ fn bad_edits_are_refused_and_write_nothing() {
             .contains("no column Colour")
     );
     let too_long = json!({ "edits": [{ "op": "insert", "table": "Items", "values": { "Number": 5, "Name": "x".repeat(40) } }] });
-    assert!(c.fails("preview_edits", too_long).contains("longer than"));
+    // the refusal names the row, so the agent knows which of many edits to fix
+    assert!(
+        c.fails("preview_edits", too_long)
+            .contains("Items [5]: Name: longer than"),
+        "the refusal names the edit"
+    );
+    let msg = json!({ "edits": [
+        { "op": "update", "table": "Items", "key": [5], "values": { "Weight": 1 } },
+    ] });
+    assert!(c.fails("preview_edits", msg).contains("Items [5]"));
     let missing = json!({ "edits": [{ "op": "update", "table": "Items", "key": [5], "values": { "Weight": 1 } }] });
     assert!(c.fails("preview_edits", missing).contains("not found"));
     let twice = json!({ "edits": [

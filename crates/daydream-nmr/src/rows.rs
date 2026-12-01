@@ -338,6 +338,32 @@ pub fn load(realm: &Realm, t: &NmrTable) -> Result<(LayoutSet, NmrRows), RowErro
     Ok((layout, rows))
 }
 
+/// The realm's layouts and every row of one table with only its index columns and the
+/// columns named `names`: [`load`] for a list of a big table, decoding only those.
+pub fn load_columns(
+    realm: &Realm,
+    t: &NmrTable,
+    names: &[&str],
+) -> Result<(LayoutSet, NmrRows), RowError> {
+    let layout = crate::layout_of_realm(realm);
+    let rows = crate::export::export_columns(realm, t, layout, names).map_err(other)?;
+    Ok((layout, rows))
+}
+
+/// The realm's layouts and the rows of one table keyed `key` (one, or none where no record
+/// has it): [`load`] for one record, decoding only each record's key until it is found, so a
+/// card opens and saves in a big table as quickly as in a small one.
+pub fn load_row(
+    realm: &Realm,
+    t: &NmrTable,
+    key: &[Value],
+) -> Result<(LayoutSet, NmrRows), RowError> {
+    let layout = crate::layout_of_realm(realm);
+    let rows =
+        crate::export::export_matching(realm, t, layout, |k| same_key(k, key)).map_err(other)?;
+    Ok((layout, rows))
+}
+
 /// The row with this key.
 pub fn find_row<'a>(rows: &'a NmrRows, index: &[&str], key: &[Value]) -> Option<&'a Vec<Value>> {
     rows.rows
@@ -589,10 +615,19 @@ fn clipped(mut row: Vec<Value>) -> Vec<Value> {
 
 fn plan(realm: &Realm, edit: &Edit) -> Result<Planned, RowError> {
     let t = record_table(edit.table())?;
-    let (layout, rows) = load(realm, t)?;
+    let layout = crate::layout_of_realm(realm);
     let index = index_columns(t);
+    // the table's columns, for where the key is in a row
+    let rows = NmrRows {
+        name: t.name.to_string(),
+        columns: t.columns.iter().map(|c| c.name.to_string()).collect(),
+        rows: Vec::new(),
+    };
     let columns = rows.columns.clone();
-    let found = |key: &[Value]| find_row(&rows, &index, key).cloned();
+    let found = |key: &[Value]| -> Result<Option<Vec<Value>>, RowError> {
+        let (_, rows) = load_row(realm, t, key)?;
+        Ok(find_row(&rows, &index, key).cloned())
+    };
     Ok(match edit {
         Edit::Insert { values, .. } => {
             for c in &index {
@@ -603,7 +638,7 @@ fn plan(realm: &Realm, edit: &Edit) -> Result<Planned, RowError> {
             let mut row: Vec<Value> = t.columns.iter().map(|c| blank(c.ty)).collect();
             apply_values(t, &mut row, values)?;
             let key = key_of_row(&rows, &row, &index);
-            if found(&key).is_some() {
+            if found(&key)?.is_some() {
                 return Err(RowError::Conflict(format!(
                     "{} already has {}",
                     t.name,
@@ -621,7 +656,7 @@ fn plan(realm: &Realm, edit: &Edit) -> Result<Planned, RowError> {
         }
         Edit::Update { key, values, .. } => {
             let key = parse_key(t, key)?;
-            let before = found(&key)
+            let before = found(&key)?
                 .ok_or_else(|| RowError::NotFound(format!("{} {}", t.name, key_display(&key))))?;
             let mut row = clipped(before.clone());
             apply_values(t, &mut row, values)?;
@@ -641,7 +676,7 @@ fn plan(realm: &Realm, edit: &Edit) -> Result<Planned, RowError> {
         }
         Edit::Delete { key, .. } => {
             let key = parse_key(t, key)?;
-            let before = found(&key)
+            let before = found(&key)?
                 .ok_or_else(|| RowError::NotFound(format!("{} {}", t.name, key_display(&key))))?;
             Planned {
                 t,

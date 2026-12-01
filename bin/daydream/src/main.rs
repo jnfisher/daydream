@@ -1055,8 +1055,8 @@ fn silvermere_export(
             String::new()
         };
         println!(
-            "{}: {} new, {} rewritten{deleted}",
-            r.table, r.inserted, r.updated
+            "{}: {} new, {} changed, {} unchanged{deleted}",
+            r.table, r.inserted, r.updated, r.unchanged
         );
     }
     if opts.dry_run {
