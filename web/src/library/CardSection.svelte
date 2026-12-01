@@ -113,6 +113,8 @@
       <parts.Typed {draft} {rowKey} />
     {:else if section.custom === 'reads'}
       <parts.Reads {draft} {rowKey} {version} />
+    {:else if section.custom === 'shop'}
+      <parts.ShopHere {draft} {version} />
     {:else}
       <parts.Spawns {draft} {rowKey} {version} />
     {/if}
