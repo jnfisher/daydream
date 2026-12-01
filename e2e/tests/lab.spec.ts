@@ -73,3 +73,17 @@ test('another monster and another class change the numbers', async ({ app, page 
   await expect(lab.monster).toHaveText('lashworm');
   await expect(lab.field('Class').locator('option:checked')).toHaveText('Mage');
 });
+
+test('a level past 255 plays as 255, and the box says so once left', async ({ app, page }) => {
+  await app.goto('#/workshop/fight/1');
+  const lab = new LabPage(page);
+  await expect(lab.monster).toHaveText('giant rat');
+  const level = page.getByRole('spinbutton', { name: 'Level' });
+  await level.fill('999999');
+  await level.blur();
+  await expect(level).toHaveValue('255');
+  await expect(page.getByRole('region', { name: 'Experience to level' }).locator('tr.now td').first()).toHaveText('255');
+  await expect(page.getByRole('region', { name: 'Experience to level' })).not.toContainText('-');
+  // a monster's attack: what lands, then what of that you dodge
+  await expect(lab.root.getByText(/lands \d+% of its blows/).first()).toBeVisible();
+});
