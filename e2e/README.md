@@ -79,4 +79,20 @@ and accessible names; where there are none, name the CSS class in the helper.
 
 The stock world has no players, bank books or gangs: add them in `prepare` or through `api`.
 
-These tests are not in CI yet.
+## In CI
+
+`.github/workflows/e2e.yml` builds the server once and hands it to the test jobs, which build
+nothing; the stock package, silvermere's release and Chromium are cached.
+
+- Every pull request: `npm run test:smoke` (about 40 tests: the harness, Library, Home and
+  search, the themes, Story and the Combat lab), about a minute of tests, beside CI.
+- Pull requests touching `web/`, `e2e/`, `crates/daydream-server/` or the workflow, pushes to
+  main that do, nightly and by hand (Actions → Browser tests → Run workflow): the whole suite,
+  split over two runners. The smoke run is skipped then.
+
+In CI a failing test is retried once with a trace, and a pass on the retry is reported as
+flaky. A failing run uploads `e2e-report-*` (the HTML report, traces and screenshots):
+unzip it and run `npx playwright show-report playwright-report`.
+
+When adding a spec file, think about whether it belongs in the smoke list in `package.json`:
+keep the smoke run to about a minute.
