@@ -50,23 +50,28 @@ test.describe('Home', () => {
     await expect(app.card().title).toHaveText('chainmail hauberk');
   });
 
-  test('Health trims the text blocks that end in stray spaces', async ({ app, api, page }) => {
+  test('Health keeps what came with the game apart, and still trims it', async ({ app, api, page }) => {
     const before = (await api.get('/api/checks/health')).checks.find((c: { id: string }) => c.id === 'spaces');
     expect(before.level).not.toBe('ok');
-    const n: number = before.list.length;
-    const first: number[] = before.list[0].key;
+    // the stock world has them too, so they are no news
+    expect(before.new.records).toBe(0);
+    const n: number = before.stock.records;
+    expect(n).toBeGreaterThan(0);
+    const first: number[] = before.stock.list[0].key;
     expect((await api.row('Textblocks', first)).values['Data']).toMatch(/[ \t]+\r?\n?$/);
 
     await app.goto();
     const home = new HomePage(page);
-    const line = home.health(/in stray spaces/);
     // Health reads the whole world (seconds, and more with three other worlds busy beside it),
     // and reads it again after the fix
     const scan = { timeout: 30_000 };
+    await expect(home.root.locator('.health')).toContainText('Nothing here needs you', scan);
+    await home.root.getByRole('button', { name: /Came with MajorMUD 1\.11p/ }).click();
+    const line = home.health(/in stray spaces/);
     await expect(line).toContainText(`${n} text blocks end in stray spaces`, scan);
-    await line.getByRole('button', { name: 'Trim them' }).click();
+    await line.getByRole('button', { name: 'Fix these anyway' }).click();
     await expect(app.toast(`Trimmed the ends of ${n} text blocks.`)).toBeVisible(scan);
-    await expect(home.health('No text block ends in stray spaces')).toBeVisible(scan);
+    await expect(home.health(/in stray spaces/)).toHaveCount(0, scan);
 
     const after = (await api.get('/api/checks/health')).checks.find((c: { id: string }) => c.id === 'spaces');
     expect(after.level).toBe('ok');

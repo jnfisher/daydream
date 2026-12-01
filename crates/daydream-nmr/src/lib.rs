@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod baseline;
 #[rustfmt::skip]
 pub mod columns;
 #[rustfmt::skip]

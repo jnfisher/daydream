@@ -4,10 +4,14 @@
   nobody reaches. Each check is a tab with its counts. Its findings name their records as
   chips, warnings first, and what was checked and holds stays folded away. Read again after
   each save, while Home is open.
+
+  Only the news counts: findings the stock 1.11p world has too, and those left alone (Leave it),
+  wait behind a fold under the tab's findings.
 -->
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import Archive from '@lucide/svelte/icons/archive';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Coins from '@lucide/svelte/icons/coins';
@@ -40,6 +44,10 @@
   let okOpen = $state(false);
   let oks: Finding[] = $state([]);
   let okWanted = $state(MORE);
+  // what is not news (stock, left alone), read when its fold opens
+  let oldOpen = $state(false);
+  let olds: Finding[] = $state([]);
+  let oldWanted = $state(MORE);
 
   const shown = $derived(info.find((c) => c.id === pick));
   let asked = 0;
@@ -50,7 +58,9 @@
     try {
       const r = await api.checks({ check, level: ['warn', 'note'], limit: wanted });
       const ok = okOpen ? await api.checks({ check, level: ['ok'], limit: okWanted }) : null;
+      const old = oldOpen ? await api.checks({ check, level: ['warn', 'note'], limit: 5000, stock: 'show' }) : null;
       if (my !== asked) return;
+      if (old) olds = old.findings.filter((f) => f.standing !== 'new').slice(0, oldWanted);
       info = r.checks;
       found = r.findings;
       total = r.total;
@@ -71,6 +81,8 @@
     void wanted;
     void okOpen;
     void okWanted;
+    void oldOpen;
+    void oldWanted;
     if (app.route.place === 'home') void load();
   });
 
@@ -80,9 +92,22 @@
     write('dd-home-check', c);
     wanted = FIRST;
     okWanted = MORE;
+    oldWanted = MORE;
     found = [];
     oks = [];
+    olds = [];
     loading = true;
+  }
+
+  /** Leaves a finding alone: it stops counting, and waits behind the fold. */
+  async function leave(f: Finding, yes = true) {
+    try {
+      await api.leave({ prints: [f.print] }, yes);
+      void load();
+      if (yes) toast('Left alone. It waits below with what came with the game.', { action: 'Undo', onAction: () => void api.leave({ prints: [f.print] }, false).then(load) });
+    } catch (e) {
+      toast(messageOf(e), { kind: 'error' });
+    }
   }
 
   async function accept(word: string) {
@@ -135,6 +160,8 @@
             {#if f.word}
               {@const w = f.word}
               <button type="button" class="btn sm ghost" onclick={() => void accept(w)} title="The world means it: spelling leaves it alone">Not a typo</button>
+            {:else}
+              <button type="button" class="btn sm ghost" onclick={() => void leave(f)} title="Meant this way: it stops counting">Leave it</button>
             {/if}
           </li>
         {/each}
@@ -147,6 +174,35 @@
       {/if}
     {:else if shown}
       <p class="quiet good"><CircleCheck size={15} /> Nothing to look at{shown.ok ? `: ${shown.ok.toLocaleString()} checked and fine` : ''}.</p>
+    {/if}
+
+    {#if shown && shown.stock + shown.left}
+      {@const old = shown.stock + shown.left}
+      <button type="button" class="fold" aria-expanded={oldOpen} onclick={() => (oldOpen = !oldOpen)}>
+        <ChevronDown size={14} class={oldOpen ? 'turned' : ''} />
+        <Archive size={14} />
+        {#if shown.stock}{shown.stock.toLocaleString()} came with MajorMUD 1.11p{/if}{#if shown.stock && shown.left}, {/if}{#if shown.left}{shown.left.toLocaleString()} left alone{/if}
+      </button>
+      {#if oldOpen}
+        <ul class="found olds">
+          {#each olds as f, i (i)}
+            {@const L = LEVEL[f.level]}
+            <li class={f.level}>
+              <span class="ic"><L size={15} /></span>
+              <span class="who"><RefChip table={f.about.table} key={f.about.key} compact /></span>
+              <span class="t"><Said bits={f.bits} /></span>
+              {#if f.standing === 'left'}
+                <button type="button" class="btn sm ghost" onclick={() => void leave(f, false)}>Bring back</button>
+              {:else}
+                <span class="pill">1.11p</span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+        {#if olds.length < old}
+          <div class="row-end"><button type="button" class="btn sm" onclick={() => (oldWanted += MORE)}>Show more</button></div>
+        {/if}
+      {/if}
     {/if}
 
     {#if shown?.ok}
@@ -208,5 +264,6 @@
   .fold { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 8px; border: 0; background: none; box-shadow: none; color: var(--ink-2); font-weight: 800; font-size: 12.5px; border-radius: 10px; }
   .fold:hover { background: var(--surface-2); }
   .fold :global(.turned) { transform: rotate(180deg); }
-  .oks { margin-top: 4px; }
+  .oks, .olds { margin-top: 4px; }
+  .olds li { opacity: .85; }
 </style>

@@ -223,3 +223,40 @@ fn the_stock_world_s_health() {
     };
     assert!(six.ends_with("spits to the side.\n"), "{six:?}");
 }
+
+/// Every finding on the stock world, health and wiring, is in the stock baseline, so on stock
+/// nothing is news.
+#[test]
+fn the_stock_world_s_findings_are_all_in_the_baseline() {
+    let stock = Realm::open(&stock_realm()).unwrap();
+    let all = daydream_nmr::baseline::all_prints(&stock, layout_of_realm(&stock)).unwrap();
+    let base = daydream_nmr::baseline::stock();
+    let missing = all.iter().filter(|p| !base.contains(p)).count();
+    assert_eq!(
+        missing,
+        0,
+        "{missing} of {} stock findings are not in the baseline: run the write_stock_baseline test",
+        all.len()
+    );
+}
+
+/// Writes `src/stock-1.11p.prints` from the stock world: `cargo test -p daydream-nmr --test
+/// all write_stock_baseline -- --ignored`. With `DAYDREAM_BASELINE_DATS` set to a folder of
+/// the stock 1.11p .DAT files, they are converted instead of the stock distribution.
+#[test]
+#[ignore = "writes the stock baseline"]
+fn write_stock_baseline() {
+    let dir = match std::env::var_os("DAYDREAM_BASELINE_DATS") {
+        Some(dats) => {
+            let out = tempfile::tempdir().unwrap().keep();
+            daydream_store::realm::convert_dir(std::path::Path::new(&dats), &out).unwrap();
+            out
+        }
+        None => stock_realm(),
+    };
+    let realm = Realm::open(&dir).unwrap();
+    let all = daydream_nmr::baseline::all_prints(&realm, layout_of_realm(&realm)).unwrap();
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/stock-1.11p.prints");
+    std::fs::write(&file, daydream_nmr::baseline::to_bytes(&all)).unwrap();
+    eprintln!("{} prints written to {}", all.len(), file.display());
+}
