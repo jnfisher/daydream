@@ -377,6 +377,57 @@ pub(crate) async fn spawns(
 #[derive(Debug, Deserialize)]
 pub struct RowBody {
     values: Map<String, Value>,
+    /// For an update: what the editor saw in each column it changed, as the row read gave
+    /// it. When the record holds something else now (another tab, an agent or a tool changed
+    /// it since), nothing is written and the answer is 409, so one edit never silently
+    /// replaces another made since the card opened.
+    #[serde(default)]
+    expect: Option<Map<String, Value>>,
+}
+
+/// Whether two cells as the row reads give them are the same: numbers by value (a double
+/// read as `5.0` comes back from the browser as `5`).
+fn same_cell(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Refuses an update whose `expect`ed values are no longer the record's (see [`RowBody`]).
+fn check_expected(
+    realm: &Realm,
+    table: &str,
+    key: &Value,
+    expect: &Map<String, Value>,
+) -> Result<(), ApiError> {
+    let t = record_table(table)?;
+    let key = rows::parse_key(t, key)?;
+    let (_, rows) = rows::load_row(realm, t, &key)?;
+    let Some(row) = find_row(&rows, &index_columns(t), &key) else {
+        return Ok(()); // the update itself says it is gone
+    };
+    let now = rows::row_json(&rows, row);
+    let moved: Vec<String> = expect
+        .iter()
+        .filter_map(|(c, was)| {
+            let (name, v) = now.iter().find(|(n, _)| n.eq_ignore_ascii_case(c))?;
+            (!same_cell(v, was)).then(|| format!("{name} is now {v}"))
+        })
+        .collect();
+    if moved.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError(
+        StatusCode::CONFLICT,
+        format!(
+            "{} {} changed since you opened it ({}), in another tab or by an agent. \
+             Your edits are kept: Save again to put yours over it.",
+            t.name,
+            rows::key_display(&key),
+            moved.join(", ")
+        ),
+    ))
 }
 
 /// `?key=` as the JSON an [`Edit`] takes.
@@ -424,7 +475,12 @@ pub(crate) async fn update(
             key: key_json(&q.key)?,
             values: body.values,
         };
-        Ok(Json(commit(&s, &edit)?))
+        let (_writing, dir) = s.lock_write(false, &label(&edit))?;
+        let realm = Realm::open(&dir)?;
+        if let (Some(expect), Edit::Update { table, key, .. }) = (&body.expect, &edit) {
+            check_expected(&realm, table, key, expect)?;
+        }
+        Ok(Json(report_json(&rows::commit(&realm, &edit)?)))
     })
     .await
 }
