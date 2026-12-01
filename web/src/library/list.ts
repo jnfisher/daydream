@@ -51,7 +51,9 @@ export function nextKey(table: string, numeric: readonly boolean[], rows: readon
 }
 
 /** What is wrong with a key typed for a new record, or '' when nothing is. */
-export function keyProblem(parts: readonly string[], numeric: readonly boolean[], taken: (label: string) => boolean, what: string): string {
+export function keyProblem(parts: readonly string[], numeric: readonly boolean[], taken: (label: string) => boolean, what: string, cols: readonly string[] = []): string {
+  const blank = parts.map((p, i) => (p.trim() ? '' : cols[i])).filter((c) => c !== '');
+  if (blank.length && blank.every(Boolean)) return `Fill in the ${blank.length === 1 ? blank[0] : `${blank.slice(0, -1).join(', ')} and ${blank.at(-1)}`}.`;
   for (const [i, p] of parts.entries()) {
     if (!p.trim()) return 'Fill in every part of the key.';
     if (numeric[i] && !/^\d+$/.test(p.trim())) return `${p.trim()} is not a whole number.`;

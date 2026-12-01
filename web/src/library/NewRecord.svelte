@@ -37,8 +37,10 @@
   let open = $state(false);
   let parts = $state<string[]>([]);
   const numeric = $derived(table.key.map((c) => table.columns.find((x) => x.name === c)?.type !== 'text'));
+  /** How many characters each text part holds (undefined for a number). */
+  const sizes = $derived(table.key.map((c, i) => (numeric[i] ? undefined : (table.columns.find((x) => x.name === c)?.size ?? undefined))));
   const one = $derived(kindOf(table.name).one);
-  const problem = $derived(keyProblem(parts, numeric, taken, one));
+  const problem = $derived(keyProblem(parts, numeric, taken, one, table.key));
 
   function opened(o: boolean) {
     if (o) parts = offer().map((v) => String(v ?? ''));
@@ -68,13 +70,15 @@
                 class:num={numeric[i]}
                 inputmode={numeric[i] ? 'numeric' : undefined}
                 spellcheck="false"
+                maxlength={sizes[i]}
                 bind:value={parts[i]}
                 autofocus={i === table.key.length - 1}
               />
             </label>
           {/each}
         </div>
-        {#if problem}<p class="problem">{problem}</p>{/if}
+        <!-- a key not begun yet needs no telling off: Add stays off until it is filled -->
+        {#if problem && parts.some((p) => p.trim())}<p class="problem">{problem}</p>{/if}
         <div class="go">
           <button type="button" class="btn sm ghost" onclick={() => (open = false)}>Cancel</button>
           <button type="submit" class="btn sm primary" disabled={!!problem}>{act}</button>
