@@ -107,7 +107,7 @@
 {:else}
   <div class="ws-form">
     <div class="row">
-      <span class="lbl">NMR’s settings file</span>
+      <span class="lbl">Settings file</span>
       <button type="button" class="btn sm" onclick={() => loader?.click()}><Upload size={14} />Load…</button>
       <button type="button" class="btn sm" onclick={() => save(new Blob([toIni(options())], { type: 'text/plain' }), 'mme-export.ini')}>Save</button>
       <input

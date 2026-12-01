@@ -234,7 +234,7 @@
             <div class="lead">
               <b class="gi">{groupName(g.group)} <span class="tnum">{g.group}/{g.index}</span></b>
               {#if g.monsters.length >= 15}
-                <span class="pill" title="NMR's list keeps 15 a group and index">15 or more monsters</span>
+                <span class="pill" title="The list keeps 15 a group and index">15 or more monsters</span>
               {:else}
                 <span class="pill">{count(g.monsters.length, 'monster')}</span>
               {/if}

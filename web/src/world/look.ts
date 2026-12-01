@@ -159,7 +159,7 @@ export const MAP_STYLES: { id: MapStyle; name: string; sub: string }[] = [
   { id: 'starlight', name: 'Starlight', sub: 'Indigo night' },
   { id: 'terminal', name: 'Terminal', sub: 'The 16 ANSI colours on black' },
   { id: 'blueprint', name: 'Blueprint', sub: 'White lines on blue paper' },
-  { id: 'classic', name: 'Classic NMR', sub: 'Nightmare Redux’s grey rooms and line colours' },
+  { id: 'classic', name: 'Classic', sub: 'Grey rooms on black, lines coloured by exit type' },
 ];
 
 const STYLES: Record<Exclude<MapStyle, 'theme'>, Palette> = { daydream: DAY, starlight: NIGHT, terminal: TERMINAL, blueprint: BLUEPRINT, classic: CLASSIC };
