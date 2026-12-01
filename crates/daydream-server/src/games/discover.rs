@@ -24,7 +24,9 @@
 //!
 //! silvermere is found by its settings file (`silvermere.toml`: `[database] url`, else
 //! `<data_dir>/silvermere.db`), its database file (`silvermere.db`), its service's
-//! environment file (`/etc/silvermere/env`) and `SILVERMERE_DATABASE_URL`.
+//! environment file (`/etc/silvermere/env`) and `SILVERMERE_DATABASE_URL`. A database under
+//! another name (a fork's `quicksilver.db`) is found by what is in it: any SQLite file whose
+//! tables are silvermere's ([`is_silvermere_db`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -56,6 +58,21 @@ const SKIP: &[&str] = &[
     "sys",
     "dev",
     "snap",
+];
+
+/// The most SQLite files of other names one folder has looked into for silvermere's tables.
+const MAX_SQLITE_PER_DIR: usize = 16;
+
+/// Tables every silvermere database has (its first migration's), which together no other
+/// SQLite file is likely to: a world's, and the game's own state.
+const SILVERMERE_TABLES: &[&str] = &[
+    "rooms",
+    "room_exits",
+    "items",
+    "monsters",
+    "spells",
+    "active_monsters",
+    "characters",
 ];
 
 /// The home folder's folders macOS asks the person about before a program reads them.
@@ -357,7 +374,80 @@ pub fn classify(dir: &Path, names: &[String], found_by: &str) -> Vec<Found> {
         let url = daydream_silvermere::database_url(&dir.join(file).display().to_string());
         out.push(silvermere(&url, found_by.to_string()));
     }
+    // silvermere's database under another name (a fork's): known by its tables
+    let mut sorted: Vec<&String> = names.iter().filter(|n| sqlite_candidate(n)).collect();
+    sorted.sort();
+    for file in sorted.into_iter().take(MAX_SQLITE_PER_DIR) {
+        let path = dir.join(file);
+        if is_silvermere_db(&path) {
+            let url = daydream_silvermere::database_url(&path.display().to_string());
+            out.push(silvermere(&url, found_by.to_string()));
+        }
+    }
     out
+}
+
+/// A file that could be silvermere's SQLite database under a name of its own: `.db`,
+/// `.sqlite`, `.sqlite3` or `.db3`, and not `silvermere.db` (found by name) nor a MajorMUD
+/// file (`WCC*.db`, wbtrv32's).
+fn sqlite_candidate(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let Some((stem, ext)) = lower.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && matches!(ext, "db" | "sqlite" | "sqlite3" | "db3")
+        && lower != "silvermere.db"
+        && wcc_file(name).is_none()
+}
+
+/// Whether `path` is a SQLite file with silvermere's tables ([`SILVERMERE_TABLES`]): only
+/// its header is read of any other file, and the database is opened read-only, so a running
+/// silvermere is not disturbed. A database whose `-shm` can't be read is read as it is on disk.
+pub fn is_silvermere_db(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 16];
+    let is_sqlite = std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && &head == b"SQLite format 3\0";
+    if !is_sqlite {
+        return false;
+    }
+    let tables = |immutable: bool| -> Option<BTreeSet<String>> {
+        use rusqlite::{Connection, OpenFlags};
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_URI;
+        let conn = if immutable {
+            let mut url = String::from("file:");
+            for c in path.to_string_lossy().chars() {
+                match c {
+                    '?' | '#' | '%' => url.push_str(&format!("%{:02X}", c as u8)),
+                    '\\' => url.push('/'),
+                    _ => url.push(c),
+                }
+            }
+            url.push_str("?immutable=1");
+            Connection::open_with_flags(url, flags).ok()?
+        } else {
+            Connection::open_with_flags(path, flags).ok()?
+        };
+        conn.busy_timeout(std::time::Duration::from_millis(200))
+            .ok()?;
+        let mut st = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .ok()?;
+        let names = st
+            .query_map([], |r| r.get::<_, String>(0))
+            .ok()?
+            .flatten()
+            .collect();
+        Some(names)
+    };
+    tables(false)
+        .or_else(|| tables(true))
+        .is_some_and(|t| SILVERMERE_TABLES.iter().all(|n| t.contains(*n)))
 }
 
 fn silvermere(url: &str, found_by: String) -> Found {
@@ -371,9 +461,15 @@ fn silvermere(url: &str, found_by: String) -> Found {
             let host = rest.rsplit('@').next().unwrap_or(rest);
             host.split(':').next().unwrap_or(host).to_string()
         });
+    // a database of another name (a fork's `quicksilver.db`) by that name
+    let stem = daydream_silvermere::sqlite_path(&url)
+        .and_then(|p| Path::new(p).file_stem())
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("silvermere"));
     Found {
-        label: match host {
-            Some(h) if !h.is_empty() => format!("silvermere on {h}"),
+        label: match (host, stem) {
+            (Some(h), _) if !h.is_empty() => format!("silvermere on {h}"),
+            (_, Some(s)) => format!("{s} (silvermere)"),
             _ => "silvermere".into(),
         },
         source: Source::Silvermere { url },
@@ -661,6 +757,90 @@ mod tests {
                 .iter()
                 .all(|f| matches!(f.source, Source::Silvermere { .. }))
         );
+    }
+
+    /// A database with silvermere's real schema (its first migration), in WAL as silvermere
+    /// keeps it.
+    fn silvermere_schema(path: &Path) -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.pragma_update(None, "journal_mode", "wal").unwrap();
+        conn.execute_batch(include_str!(
+            "../../../daydream-silvermere/migrations/sqlite/0001_schema.sql"
+        ))
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn silvermere_under_another_name_is_found_by_its_tables() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("quicksilver").join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let db = data.join("quicksilver.db");
+        let writer = silvermere_schema(&db);
+        // silvermere running: a write under way in the WAL, its lock file beside
+        writer
+            .execute_batch("BEGIN IMMEDIATE; DELETE FROM rooms;")
+            .unwrap();
+        std::fs::write(data.join("quicksilver.db.lock"), b"1234").unwrap();
+        // unrelated SQLite files, a file that only looks like one, a MajorMUD file
+        let other = rusqlite::Connection::open(data.join("notes.sqlite")).unwrap();
+        other
+            .execute_batch("CREATE TABLE rooms (id INTEGER); CREATE TABLE items (id INTEGER);")
+            .unwrap();
+        drop(other);
+        std::fs::write(data.join("cache.db"), b"not a database at all").unwrap();
+        std::fs::write(data.join("WCCITEMS.db"), b"").unwrap();
+        assert!(is_silvermere_db(&db));
+        assert!(!is_silvermere_db(&data.join("notes.sqlite")));
+        assert!(!is_silvermere_db(&data.join("cache.db")));
+        assert!(!is_silvermere_db(&data.join("missing.db")));
+
+        let roots = Roots {
+            dirs: vec![(tmp.path().to_path_buf(), 3)],
+            skip: Vec::new(),
+            guarded: Vec::new(),
+        };
+        let found: Vec<_> = discover(&roots)
+            .into_iter()
+            .filter(|f| f.found_by == canonical(tmp.path()).unwrap().display().to_string())
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].label, "quicksilver (silvermere)");
+        let Source::Silvermere { url } = &found[0].source else {
+            panic!("{found:?}");
+        };
+        assert!(url.ends_with("quicksilver.db"), "{url}");
+        writer.execute_batch("ROLLBACK").unwrap();
+    }
+
+    #[test]
+    fn silvermere_db_is_found_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        drop(silvermere_schema(&tmp.path().join("silvermere.db")));
+        let names = names(&["silvermere.db", "silvermere.db-wal", "silvermere.db-shm"]);
+        let f = classify(tmp.path(), &names, "/");
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].label, "silvermere");
+    }
+
+    #[test]
+    fn sqlite_candidates() {
+        for n in ["quicksilver.db", "World.SQLITE", "a.sqlite3", "b.db3"] {
+            assert!(sqlite_candidate(n), "{n}");
+        }
+        for n in [
+            "silvermere.db",
+            "SILVERMERE.DB",
+            "WCCITEMS.db",
+            "x.db-wal",
+            "x.db-shm",
+            "x.db.lock",
+            ".db",
+            "notes.txt",
+        ] {
+            assert!(!sqlite_candidate(n), "{n}");
+        }
     }
 
     #[test]

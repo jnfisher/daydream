@@ -533,6 +533,7 @@ dependencies = [
  "daydream-wcc",
  "getrandom 0.2.17",
  "jiff",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
