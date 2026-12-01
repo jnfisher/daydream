@@ -327,12 +327,13 @@ export function reread(gameDir: string, stem: string, scratch: string): Record<s
 }
 
 /** A process named like a game host (`WGSERVER`, `MBBSEmu`…) working in `dir`: Daydream sees the
- * game running there until it is stopped. A copy of `sleep`, as nothing else needs to run. */
+ * game running there until it is stopped. A shell script by that name (as games.ts's FakeGame:
+ * a copy of a multi-call `sleep`, Ubuntu 26.04's, would exit at once). */
 export function fakeHost(dir: string, scratch: string, name = 'WGSERVER'): { stop(): void } {
   const bin = path.join(fs.mkdtempSync(path.join(scratch, 'host-')), name);
-  fs.copyFileSync(fs.existsSync('/bin/sleep') ? '/bin/sleep' : '/usr/bin/sleep', bin);
+  fs.writeFileSync(bin, '#!/bin/sh\nwhile :; do sleep 1; done\n');
   fs.chmodSync(bin, 0o755);
-  const child = spawn(bin, ['600'], { cwd: dir, stdio: 'ignore' });
+  const child = spawn(bin, [], { cwd: dir, stdio: 'ignore' });
   return { stop: () => void child.kill('SIGKILL') };
 }
 
