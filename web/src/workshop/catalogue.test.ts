@@ -43,6 +43,16 @@ test('Ctrl+K offers tools by name and old name, not the ones still to come', () 
   assert.deepEqual(named('retrain all users'), []);
 });
 
+test('the most used tools come first, and Advanced last', () => {
+  assert.equal(GROUPS[0]!.id, 'popular');
+  assert.deepEqual(GROUPS[0]!.tools.map((t) => t.id), ['xp', 'drops', 'bulk', 'where', 'renumber']);
+  assert.equal(GROUPS.at(-1)!.id, 'advanced');
+  assert.equal(search('quest exp')[0]?.tools[0]?.id, 'xp');
+  assert.equal(search('gold')[0]?.tools[0]?.id, 'xp');
+  // tools still to come are not shown
+  assert.ok(search('').every((r) => r.tools.every((t) => !t.later)));
+});
+
 test('a tool links to its page, or to the place it lives in', () => {
   assert.equal(toolHref(toolById('bulk')!.tool), '#/workshop/bulk');
   assert.equal(toolHref(toolById('story')!.tool), '#/story');
