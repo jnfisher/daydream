@@ -22,6 +22,10 @@ export class Lift {
   get down() {
     return this.root.getByRole('button', { name: 'A level down' });
   }
+  /** Every level at once (pressed), or one at a time. */
+  get all() {
+    return this.root.getByRole('button', { name: 'Every level at once' });
+  }
   /** The level button: "Level +1: pick a level". */
   get picker() {
     return this.root.getByRole('button', { name: /^Level .*: pick a level$/ });

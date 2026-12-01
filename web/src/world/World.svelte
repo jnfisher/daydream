@@ -64,7 +64,7 @@
   import { COLOUR_BY, palette, styleFrom, type ColourBy, type MapStyle } from './look';
   import { SPRAY, wiresOf, type End, type Wire, type WireKind, type WiresFor } from './wires';
   import type { Host } from './host';
-  import { cellKey, cellsOf, OPPOSITE, spotsOf, STEP, type Spot } from './layout';
+  import { cellKey, cellsOf, mostNamed, OPPOSITE, spotsOf, STEP, type Spot } from './layout';
   import { DIR_WORDS, KEY_DIR, kindName, mapName, type MapFile, type MapLink, type MapName, type MapNote, type MapRoom, type PinCell, type Scripts, type When } from './model';
   import type { Noter } from './noter.svelte';
   import { Scene, type Camera, type Ghost, type Hit, type Layers, type LegendEntry, type Stub } from './scene';
@@ -117,6 +117,8 @@
   let level = $state(0);
   let levelList = $state.raw<[number, number, string][]>([]);
   let levelsOpen = $state(false);
+  /** In levels, every level at once, each on a sheet of its own (else one at a time, the level below faint). */
+  let allLevels = $state(read('dd-map-sheets', 'all') !== 'one');
   /** The map's style (its own colours, or the theme's), its palette, and the theme's (All maps keeps the theme's). */
   const styleRead = styleFrom(read('dd-map-style', 'theme'));
   let mapStyle = $state<MapStyle>(styleRead);
@@ -960,7 +962,7 @@
   function levelled() {
     const st = scene?.stack;
     level = scene?.level ?? 0;
-    levelList = st ? [...st.of].map(([z, l]) => [z, l.at.size, l.labels[0]?.text ?? '']) : [];
+    levelList = st ? [...st.of].map(([z, l]) => [z, l.at.size, mostNamed(l.labels)]) : [];
   }
 
   /** Shows level `z`; if none of its rooms are in view, all of them. */
@@ -969,6 +971,18 @@
     const n = levelList.find(([x]) => x === z)?.[1] ?? 0;
     live = `Level ${signed(z)}: ${n.toLocaleString()} room${n === 1 ? '' : 's'}.`;
     sfx('pop');
+  }
+
+  /** Every level at once, or one at a time: the selected room stays in view. */
+  function setAllLevels(on: boolean) {
+    if (on === allLevels || !scene) return;
+    allLevels = on;
+    write('dd-map-sheets', on ? 'all' : 'one');
+    scene.setSheets(on);
+    if (selected) scene.keepInView(selected.room);
+    else scene.fit();
+    live = on ? `Every level of map ${map} at once, the highest at the top.` : `One level of map ${map} at a time: level ${signed(level)}.`;
+    sfx('toggle');
   }
 
   /** The next level up (`by` 1) or down (-1) that has rooms. */
@@ -1517,6 +1531,7 @@
     scene.setColour(colourBy);
     scene.setLayers(layers);
     scene.setStyle(mapStyle);
+    scene.setSheets(allLevels);
     // for the browser tests (e2e/harness/map.ts): where rooms and cells are drawn on the canvas
     Object.assign(canvas, {
       ddProbe: {
@@ -1800,6 +1815,7 @@
         </Popover.Portal>
       </Popover.Root>
       <button type="button" class="btn icon sm ghost" onclick={() => stepLevel(-1)} disabled={level <= (levelList[0]?.[0] ?? 0)} title="A level down (>)" aria-label="A level down"><ChevronDown size={16} /></button>
+      <button type="button" class="btn icon sm ghost all" class:on={allLevels} aria-pressed={allLevels} onclick={() => setAllLevels(!allLevels)} title={allLevels ? 'One level at a time' : 'Every level at once'} aria-label="Every level at once"><LayersIcon size={16} /></button>
     </div>
   {/if}
 
@@ -1996,6 +2012,8 @@
     display: flex; flex-direction: column; align-items: center; min-width: 40px; padding: 3px 4px; border: 0; border-radius: 10px;
     background: var(--lilac-2); color: var(--lilac-ink); box-shadow: none; line-height: 1.1;
   }
+  .lift .all { border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+  .lift .all.on { color: var(--accent); }
   .lift :global(.lv small) { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
   .lift :global(.lv b) { font: 800 16px var(--font-display, Fredoka, sans-serif); }
 

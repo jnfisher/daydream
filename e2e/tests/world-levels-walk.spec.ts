@@ -19,23 +19,33 @@ async function tower(maps: MapApi) {
 }
 
 test.describe('levels', () => {
-  test('a map drawn in levels puts Up a level higher; the lift and < > change the level', async ({ page, api }) => {
+  test('a map with ways up and down is drawn in levels, every level at once; one at a time, the lift and < > change the level', async ({ page, api }) => {
     const world = new WorldMap(page);
     const maps = new MapApi(api);
     await tower(maps);
     await world.open(M, 1);
     const changes = (await api.changes()).length;
 
-    await setLevels(page, true);
-    await expect(world.toast(`Map ${M} is drawn in levels`)).toBeVisible();
-    // the side file says so; the game is as it was
-    await expect.poll(async () => (await maps.file()).maps[String(M)]?.levels).toBe(true);
-    expect((await api.changes()).length).toBe(changes);
-
+    // nobody chose: Up and Down make it a map drawn in levels, and the side file says nothing
     const lift = new Lift(page);
     await expect(lift.root).toBeVisible();
+    expect((await maps.file()).maps[String(M)]?.levels).toBeUndefined();
+    expect((await maps.map(M)).levels).toBe(true);
+    // every level at once: room 2 (up from 1) straight above it, on a sheet of its own
+    await expect(lift.all).toHaveAttribute('aria-pressed', 'true');
+    const [one, two] = [(await world.place(1))!, (await world.place(2))!];
+    expect(two.x).toBe(one.x);
+    expect(two.y).toBeLessThan(one.y - 2);
     expect(await world.level()).toBe(0);
-    // a level shows at a time: room 1 is on level 0, room 2 (up from it) on level 1
+    // < > go to the next sheet; the room selected is on its level
+    await world.keys('<');
+    await expect.poll(() => world.level()).toBe(1);
+    await world.keys('>');
+    await expect.poll(() => world.level()).toBe(0);
+
+    // one level at a time: room 1 is on level 0, room 2 on level 1
+    await lift.all.click();
+    await expect(lift.all).toHaveAttribute('aria-pressed', 'false');
     expect(await world.place(1)).not.toBeNull();
     expect(await world.place(2)).toBeNull();
 
@@ -58,10 +68,15 @@ test.describe('levels', () => {
     await world.expectSelected(2);
     await expect.poll(() => world.level()).toBe(1);
 
-    // Ctrl+Z draws it flat again
-    await world.keys('ControlOrMeta+z');
-    await expect.poll(async () => !!(await maps.file()).maps[String(M)]?.levels).toBe(false);
+    // drawn flat, as chosen: the side file keeps the choice, the game is as it was
+    await setLevels(page, false);
+    await expect(world.toast(`Map ${M} is drawn flat again`)).toBeVisible();
+    await expect.poll(async () => (await maps.file()).maps[String(M)]?.levels).toBe(false);
     await expect(lift.root).toBeHidden();
+    expect((await api.changes()).length).toBe(changes);
+    // and Ctrl+Z draws it in levels again
+    await world.keys('ControlOrMeta+z');
+    await expect(lift.root).toBeVisible();
   });
 
   test('a room moved in levels keeps its level in level_pins, the flat places apart', async ({ page, api }) => {
@@ -69,22 +84,18 @@ test.describe('levels', () => {
     const maps = new MapApi(api);
     await tower(maps);
     await world.open(M, 2);
-    await setLevels(page, true);
-    await expect.poll(async () => (await maps.file()).maps[String(M)]?.levels).toBe(true);
     await world.setBuilding(true);
     await expect.poll(() => world.level()).toBe(1);
-    const at = { ...(await world.place(2))!, z: 1 };
-
+    // every level at once: room 2 is moved on its own level's sheet, where that level has it
     await world.keys('Shift+ArrowRight');
     await world.saved(/^Moved /);
-    await expect
-      .poll(async () => (await maps.file()).maps[String(M)]?.level_pins?.['2'])
-      .toEqual([at.x + 1, at.y, at.z]);
+    await expect.poll(async () => (await maps.file()).maps[String(M)]?.level_pins?.['2']).toEqual([1, 0, 1]);
+    await expect.poll(async () => (await maps.file()).maps[String(M)]?.levels).toBe(true);
     // flat, nothing was moved by hand
     expect(Object.keys((await maps.file()).maps[String(M)]?.pins ?? {})).toEqual([]);
     const m = await maps.map(M);
     expect(m.levels).toBe(true);
-    expect(m.level_pins?.['2']).toEqual([at.x + 1, at.y, at.z]);
+    expect(m.level_pins?.['2']).toEqual([1, 0, 1]);
   });
 
   test('digging Up in levels makes a room on the level above', async ({ page, api }) => {
@@ -92,6 +103,8 @@ test.describe('levels', () => {
     const maps = new MapApi(api);
     await maps.seed(M, [{ room: 1, name: 'Cellar' }]);
     await world.open(M, 1);
+    // no way up or down yet: drawn flat
+    await expect(new Lift(page).root).toBeHidden();
     await setLevels(page, true);
     await world.setBuilding(true);
     await world.go(DIR.U);
@@ -100,8 +113,10 @@ test.describe('levels', () => {
     expect(await maps.exit(M, 2, DIR.D)).toBe(1);
     await world.expectSelected(2);
     await expect.poll(() => world.level()).toBe(1);
-    expect(await world.place(2)).not.toBeNull();
-    expect(await world.place(1)).toBeNull();
+    // every level at once: the new room is straight above the cellar
+    const [one, two] = [(await world.place(1))!, (await world.place(2))!];
+    expect(two.x).toBe(one.x);
+    expect(two.y).toBeLessThan(one.y - 2);
   });
 });
 

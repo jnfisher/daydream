@@ -144,7 +144,11 @@ pub(crate) async fn map(
     read(s, move |realm, layout| {
         let view = daydream_nmr::map::map_view(realm, layout, map).map_err(failed)?;
         let part = crate::pins::of_map(realm.dir(), map);
-        Ok(json!({ "map": map, "maps": view.maps, "names": view.names, "rooms": view.rooms, "links": view.links, "scripts": view.scripts, "pins": part.pins, "levels": part.levels, "level_pins": part.level_pins, "notes": part.notes }))
+        // a way up or down between two of the map's rooms
+        let rooms: std::collections::HashSet<i64> = view.rooms.iter().map(|r| r.room).collect();
+        let up_down = view.rooms.iter().any(|r| r.exits.iter().any(|e| e.dir >= 8 && e.dir <= 9 && rooms.contains(&e.to)));
+        let levels = part.in_levels(up_down);
+        Ok(json!({ "map": map, "maps": view.maps, "names": view.names, "rooms": view.rooms, "links": view.links, "scripts": view.scripts, "pins": part.pins, "levels": levels, "level_pins": part.level_pins, "notes": part.notes }))
     })
     .await
 }

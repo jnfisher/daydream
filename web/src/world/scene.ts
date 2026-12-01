@@ -16,10 +16,11 @@
 //
 // A map drawn in levels (layout.ts) shows one level at a time, with the level below faint under
 // it: selecting a room on another level shows that level, and an exit or wire to one ends in a
-// chip saying which way.
+// chip saying which way. Or all its levels at once, each on a sheet of its own (sheetsOf), the
+// highest at the top: the selected room's ways up and down are drawn to the rooms they lead to.
 
 import { alongWay, lineTo, reachJoin, reachLine, type Reach } from './build';
-import { cellKey, OPPOSITE, STEP, type Layout, layOut, layOutLevels, type Levels, type Spot } from './layout';
+import { cellKey, OPPOSITE, SHEET_HEAD, sheetAt, sheetsOf, STEP, type Layout, layOut, layOutLevels, type Levels, type Sheet, type Spot } from './layout';
 import { biomeOf, contrast, exitLook, iconPaths, palette, tintOf, type Biome, type ColourBy, type ExitLook, type IconName, type MapStyle, type Palette, type Tint } from './look';
 import type { MapExit, MapRoom } from './model';
 import type { Wire, WireKind } from './wires';
@@ -295,8 +296,10 @@ export class Scene {
   layout: Layout | null = null;
   /** The map drawn in levels (null: flat): each level's layout, and where each room is. */
   stack: Levels | null = null;
-  /** In levels, the level shown: 0 is the start room's. */
+  /** In levels, the level shown: 0 is the start room's. With every level at once, the selected room's. */
   level = 0;
+  /** Every level at once: the sheets they are drawn on, highest first (empty: one level at a time, or flat). */
+  sheets: Sheet[] = [];
   /** The start of the layout: room 1, or the lowest room. */
   start = 1;
   selected: number | null = null;
@@ -323,6 +326,8 @@ export class Scene {
   private pins: ReadonlyMap<number, Spot> = new Map();
   /** Whether the map is drawn in levels. */
   private levelsOn = false;
+  /** In levels, whether every level is drawn at once. */
+  private sheetsOn = false;
   /** The room being carried to another cell. */
   private carry: Carry | null = null;
   /** The way of a free cell or join mark being dragged out of the selected room, and what it would make. */
@@ -421,6 +426,21 @@ export class Scene {
     this.draw();
   }
 
+  /** In levels, every level at once (or one at a time). The camera stays where it is: the start room's level is drawn in the same place either way. */
+  setSheets(on: boolean): void {
+    if (on === this.sheetsOn) return;
+    this.sheetsOn = on;
+    this.dropReach();
+    this.relayout();
+    this.miniCache = null;
+    this.draw();
+  }
+
+  /** Whether every level is drawn at once (in levels). */
+  get allLevels(): boolean {
+    return this.sheets.length > 0;
+  }
+
   private relayout() {
     if (this.levelsOn && this.rooms.length) {
       const st = layOutLevels(this.rooms, this.start, this.pins);
@@ -430,9 +450,17 @@ export class Scene {
         const sel = this.selected === null ? undefined : st.at.get(this.selected)?.z;
         this.level = sel ?? [...st.of.keys()].reduce((a, b) => (Math.abs(b - this.level) < Math.abs(a - this.level) ? b : a));
       }
-      this.layout = st.of.get(this.level)!;
+      if (this.sheetsOn && st.of.size > 1) {
+        const all = sheetsOf(st);
+        this.sheets = all.sheets;
+        this.layout = all.layout;
+      } else {
+        this.sheets = [];
+        this.layout = st.of.get(this.level)!;
+      }
     } else {
       this.stack = null;
+      this.sheets = [];
       this.level = 0;
       this.layout = this.rooms.length ? layOut(this.rooms, this.start, this.pins) : null;
     }
@@ -457,6 +485,16 @@ export class Scene {
   setLevel(z: number, fit = false): boolean {
     const l = this.stack?.of.get(z);
     if (!l) return false;
+    // every level at once: to its sheet
+    if (this.sheets.length) {
+      const sh = this.sheets.find((s) => s.z === z)!;
+      const moved = z !== this.level;
+      this.level = z;
+      if (fit) this.frame(sh.x0, sh.y0 - SHEET_HEAD, sh.x1, sh.y1, 1.6, true);
+      if (moved) this.on.levelled?.();
+      this.draw();
+      return true;
+    }
     if (z === this.level) return true;
     this.level = z;
     this.layout = l;
@@ -492,6 +530,9 @@ export class Scene {
 
   /** A cell of the level shown, as a pin keeps it. */
   pinAt(x: number, y: number): Spot {
+    // every level at once: the level of the sheet the cell is on, where that level has it
+    const sh = sheetAt(this.sheets, y);
+    if (sh) return { x, y: y - sh.dy, z: sh.z };
     return this.stack ? { x, y, z: this.level } : { x, y };
   }
 
@@ -777,7 +818,7 @@ export class Scene {
         const step = STEP[e.dir];
         // a remote action is no way through, whatever room it works
         if (!q || !step || q.x !== p.x + step[0] || q.y !== p.y + step[1] || e.kind === 12) {
-          const rise = q ? undefined : (this.levelOf(t.room) ?? this.level) - this.level;
+          const rise = this.sheets.length ? (this.levelOf(t.room) ?? 0) - (this.levelOf(r.room) ?? 0) : q ? undefined : (this.levelOf(t.room) ?? this.level) - this.level;
           stub(r, e, 'here', rise && e.dir < 8 ? `${rise > 0 ? '▲' : '▼'}${e.to}` : String(e.to), rise || undefined);
           continue;
         }
@@ -1468,11 +1509,14 @@ export class Scene {
     }
 
     // in levels, the level below, faint: what lies under this one, and where the ways down lead
-    const below = this.stack?.of.get(this.level - 1);
+    const below = this.sheets.length ? undefined : this.stack?.of.get(this.level - 1);
     if (below && z >= 0.2) this.drawBelow(below, gx0, gy0, gx1, gy1, half, rad, lw);
 
+    // every level at once: each level's sheet and its heading
+    if (this.sheets.length) this.drawSheets(gy0, gy1, half);
+
     // the islands' caption: rooms no walk from the start room reaches
-    if (l.islands > 1 && !l.pinned.size && z >= 0.3) {
+    if (l.islands > 1 && !l.pinned.size && !this.sheets.length && z >= 0.3) {
       let top = Infinity;
       let left = Infinity;
       for (const [n, p] of l.at) {
@@ -1762,6 +1806,9 @@ export class Scene {
       ctx.globalAlpha = 1;
     }
 
+    // every level at once: the selected room's ways up and down, to the rooms they lead to
+    if (this.sheets.length && this.selected !== null) this.drawStairs(this.selected, half);
+
     // the selected room: a ring and its name
     let pill: Box | null = null;
     const sel = this.selected !== null && this.selected !== carry?.room ? this.by.get(this.selected) : undefined;
@@ -1855,6 +1902,83 @@ export class Scene {
   }
 
   /** The level below the one shown, faint and flat: its rooms in view and the exits between them. */
+  /** Every level at once: a faint sheet under each level's rooms, and over it the level's number, name and rooms. */
+  private drawSheets(gy0: number, gy1: number, half: number) {
+    const { ctx } = this;
+    const P = this.pal;
+    const z = this.cam.z;
+    const pad = S * z * 0.75;
+    ctx.save();
+    for (const sh of this.sheets) {
+      if (sh.y1 < gy0 - 1 || sh.y0 - SHEET_HEAD > gy1 + 1) continue;
+      const here = sh.z === this.level;
+      const x = this.sx(sh.x0) - half - pad;
+      const y = this.sy(sh.y0) - half - pad;
+      const w = this.sx(sh.x1) - this.sx(sh.x0) + (half + pad) * 2;
+      const h = this.sy(sh.y1) - this.sy(sh.y0) + (half + pad) * 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.min(14, 10 * z) * P.round + 2);
+      ctx.fillStyle = P.ink;
+      ctx.globalAlpha = here ? 0.05 : 0.03;
+      ctx.fill();
+      ctx.strokeStyle = here ? P.sel : P.ink;
+      ctx.globalAlpha = here ? 0.55 : 0.14;
+      ctx.lineWidth = here ? 2 : 1;
+      ctx.stroke();
+      // the heading, kept a readable size however far out the map is zoomed
+      const level = sh.z > 0 ? `+${sh.z}` : sh.z < 0 ? `\u2212${-sh.z}` : '0';
+      const big = Math.max(13, Math.min(20, 15 * z));
+      ctx.globalAlpha = here ? 1 : 0.7;
+      ctx.fillStyle = P.ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.font = `800 ${big}px ${P.ui}`;
+      const head = `Level ${level}`;
+      const tx = x + 4;
+      const ty = y - 6;
+      ctx.fillText(head, tx, ty);
+      const hw = ctx.measureText(head).width;
+      ctx.font = `600 ${big * 0.8}px ${P.ui}`;
+      ctx.globalAlpha = here ? 0.8 : 0.55;
+      ctx.fillText(`${sh.name ? `${sh.name} \u00b7 ` : ''}${sh.rooms.toLocaleString()} room${sh.rooms === 1 ? '' : 's'}`, tx + hw + 10, ty);
+    }
+    ctx.restore();
+  }
+
+  /** Every level at once: the ways up and down of room `n`, each a line to the room it leads to on its sheet, which is ringed. */
+  private drawStairs(n: number, half: number) {
+    const l = this.layout;
+    const r = this.by.get(n);
+    const p = r && l?.at.get(n);
+    if (!l || !r || !p) return;
+    const { ctx } = this;
+    const P = this.pal;
+    ctx.save();
+    ctx.strokeStyle = P.sel;
+    ctx.lineCap = 'round';
+    for (const e of r.exits) {
+      if (e.dir !== 8 && e.dir !== 9) continue;
+      const q = l.at.get(e.to);
+      if (!q || e.kind === 8) continue;
+      const [ax, ay, bx, by] = [this.sx(p.x), this.sy(p.y), this.sx(q.x), this.sy(q.y)];
+      // the line leaves from the room's top going up, its bottom going down, and ends at the other's
+      const s = by < ay ? -1 : 1;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay + s * half);
+      ctx.lineTo(bx, by - s * half);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(bx - half - 4, by - half - 4, (half + 4) * 2, (half + 4) * 2, 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawBelow(b: Layout, gx0: number, gy0: number, gx1: number, gy1: number, half: number, rad: number, lw: number) {
     const { ctx } = this;
     const P = this.pal;
