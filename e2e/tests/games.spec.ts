@@ -12,6 +12,17 @@ const same = (a: string, b: string) => path.resolve(a) === path.resolve(b);
 test.describe('with no game open', () => {
   test.use({ worldOptions: { noRealm: true } });
 
+  test('the world pill asks for a world, and offers no Publish', async ({ page }) => {
+    await page.goto('/#/worlds');
+    const pill = new WorldPill(page);
+    await expect(pill.button).toContainText('No world open');
+    await expect(pill.button).toContainText('Pick one to edit');
+    await expect(pill.button).not.toContainText('realm folder');
+    await pill.open();
+    await expect(pill.pop.getByRole('link', { name: /Publish/ })).toHaveCount(0);
+    await expect(pill.pop.getByRole('link', { name: /Open a world/ })).toBeVisible();
+  });
+
   test('the picker is the page until a game is open, and opening one lands on its Home', async ({ page, api, world }) => {
     // any link goes to the picker while nothing is open
     await page.goto('/#/items/14');
