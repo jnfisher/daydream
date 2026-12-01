@@ -222,3 +222,16 @@ test('Delete says what still names the record', async ({ app }) => {
   await expect(app.page.getByText('Still named by 3 monsters and 2 shops, which will then name an item that is not there.')).toBeVisible();
   await app.page.getByRole('button', { name: 'Keep it' }).click();
 });
+
+test('searching "dark" offers the Starlight theme before records', async ({ app, page }) => {
+  await app.goto();
+  await page.keyboard.press('Control+k');
+  const pal = page.locator('.palette[role=dialog]');
+  await pal.getByRole('combobox').fill('dark mode');
+  const first = pal.getByRole('option').first();
+  await expect(first).toContainText('Theme:');
+  await pal.getByRole('combobox').fill('dark');
+  await expect(pal.getByRole('option').first()).toContainText('Theme:');
+  await pal.getByRole('option', { name: /Theme: Starlight/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-dd', 'starlight');
+});

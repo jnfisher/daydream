@@ -9,6 +9,9 @@ test('deleting every room is held, offers no Undo, and Changes puts them back', 
   const go = page.getByRole('button', { name: 'Delete 26,720 rooms' });
   await expect(go).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByText('too many for Undo')).toBeVisible();
+  // a delete is held in red, not the rainbow
+  await expect(go).toHaveClass(/danger/);
+  await expect(go).not.toHaveClass(/rainbow/);
 
   // a click is not enough
   await go.click();
