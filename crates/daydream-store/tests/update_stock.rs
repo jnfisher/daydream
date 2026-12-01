@@ -116,7 +116,8 @@ fn the_stock_update_file_follows_edits_into_the_wcc_files() {
     assert_eq!(&item_images[0].2[..item.len()], &item[..]);
     assert!(image(&written, Kind::Monster, &monster_key).is_empty());
 
-    // compiled in full: every record the 2015-byte records can hold
+    // compiled in full: every record the 2015-byte records can hold (a longer one whose
+    // bytes past 2010 are all zeros is cut there, as the stock file's text images are)
     let r = update::compile(&realm, Compile::Full).unwrap();
     let mut total = 0;
     let mut too_long = 0;
@@ -124,7 +125,7 @@ fn the_stock_update_file_follows_edits_into_the_wcc_files() {
         for f in realm_files.files_of(kind.table()) {
             for (_, d) in WbtrvDb::open_read_only(&f.path).unwrap().records().unwrap() {
                 total += 1;
-                too_long += usize::from(d.len() > 2010);
+                too_long += usize::from(d.iter().skip(2010).any(|&b| b != 0));
             }
         }
     }

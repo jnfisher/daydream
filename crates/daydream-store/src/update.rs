@@ -244,9 +244,13 @@ impl UpdateFile {
     /// An update record: `seqnum`, `type` and `image`, zero filled; `None` when the image does
     /// not fit. `like` is a record whose padding to keep.
     fn record(&self, seqnum: i32, kind: u8, image: &[u8], like: Option<&[u8]>) -> Option<Vec<u8>> {
-        if image.len() > self.room() {
-            return None;
-        }
+        // a record longer than the room fits when what is past the room is only zeros (as
+        // the stock DOS file's text images are the 2022-byte records cut at 2010)
+        let image = match image.split_at_checked(self.room()) {
+            Some((head, tail)) if tail.iter().all(|&b| b == 0) => head,
+            Some(_) => return None,
+            None => image,
+        };
         let mut r = vec![0; self.record_length];
         if let Some(old) = like {
             let n = self.header.min(old.len());
@@ -865,6 +869,28 @@ mod tests {
         assert_eq!(r.too_long, vec!["text block 3 part 1".to_string()]);
         assert_eq!(r.removed, 1);
         assert!(f.update_file().iter().all(|u| u.1 != 9));
+    }
+
+    #[test]
+    fn a_record_long_only_in_zeros_keeps_its_image() {
+        // a stock DOS text block: 2022 bytes stored, a short text, zeros to the end
+        let f = Fixture::new(LayoutSet::Dos);
+        let mut db = WbtrvDb::open(&f.path("WCCTEXT")).unwrap();
+        let mut padded = text(3, 1, b"edited");
+        padded.resize(2022, 0);
+        db.update(1, &padded).unwrap();
+        let r = sync(f.dir.path()).unwrap();
+        assert_eq!(r.too_long, Vec::<String>::new());
+        let images: Vec<_> = f.update_file().into_iter().filter(|u| u.1 == 9).collect();
+        assert_eq!(images.len(), 1, "{images:?}");
+        let upd = WbtrvDb::open_read_only(&f.path(f.upd)).unwrap();
+        let (_, rec) = upd
+            .records()
+            .unwrap()
+            .into_iter()
+            .find(|(_, r)| r[4] == 9)
+            .unwrap();
+        assert_eq!(&rec[f.header..f.header + 0x16 + 6], &padded[..0x16 + 6]);
     }
 
     #[test]
