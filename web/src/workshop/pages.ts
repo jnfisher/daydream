@@ -10,3 +10,4 @@ export { default as Lists } from './Lists.svelte';
 export { default as Renumber } from './Renumber.svelte';
 export { default as RoomRun } from './RoomRun.svelte';
 export { default as Scale } from './Scale.svelte';
+export { default as XpGold } from './XpGold.svelte';
