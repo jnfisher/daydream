@@ -7,6 +7,7 @@
 // Pure: no DOM, so `node --test` runs its tests (picks.test.ts); its imports name their
 // files whole, as node needs.
 
+import { DESC_COLUMNS, DESC_LINE_MAX, descLines } from '../desc.ts';
 import { OPPOSITE } from './layout.ts';
 import type { ColourBy } from './look.ts';
 import type { MapRoom } from './model.ts';
@@ -114,15 +115,28 @@ export function shared<T>(values: Iterable<T>): { one: T } | 'mixed' | null {
   return first;
 }
 
+/**
+ * A room's description as the map numbers it (its `look`; -1 for none): what the bar and Paint
+ * compare and show. It is no Rooms column: a set writes the description's lines instead
+ * (`DESC_COLUMNS`, see `wireValues`).
+ */
+export const LOOK = '#look';
+
+export { DESC_COLUMNS, DESC_LINE_MAX, descLines };
+
+/** Values as the server takes them: the description's number left out, its lines kept. */
+export const wireValues = <V>(values: readonly (readonly [string, V])[]): [string, V][] => values.filter(([c]) => c !== LOOK).map(([c, v]) => [c, v]);
+
 /** A field the bar sets on the rooms picked, and the Rooms columns it writes. */
 export interface PickField {
-  id: 'name' | 'light' | 'monsters' | 'control' | 'type';
+  id: 'name' | 'looks' | 'light' | 'monsters' | 'control' | 'type';
   label: string;
   columns: string[];
 }
 
 export const PICK_FIELDS: PickField[] = [
   { id: 'name', label: 'Name', columns: ['Name'] },
+  { id: 'looks', label: 'Description', columns: [LOOK] },
   { id: 'light', label: 'Light', columns: ['Light'] },
   { id: 'monsters', label: 'Monsters', columns: ['Mon Type', 'Min Index', 'Max Index', 'Max Regen'] },
   { id: 'control', label: 'Control room', columns: ['Control Room'] },
@@ -146,6 +160,7 @@ const KEYS = {
 /** A Rooms column's value as a map room holds it (the columns the map reads). */
 export function mapValue(r: MapRoom, column: string): string | number | undefined {
   if (column === 'Name') return r.name.trim();
+  if (column === LOOK) return r.look ?? -1;
   const k = KEYS[column as keyof typeof KEYS];
   return k ? r[k] : undefined;
 }
@@ -168,6 +183,7 @@ export function withValues(r: MapRoom, values: readonly (readonly [string, strin
   const out = { ...r };
   for (const [c, v] of values) {
     if (c === 'Name') out.name = String(v);
+    if (c === LOOK) out.look = Number(v) >= 0 ? Number(v) : undefined;
     const k = KEYS[c as keyof typeof KEYS];
     if (k) out[k] = Number(v);
   }
@@ -181,15 +197,19 @@ export function sharedOf(rooms: readonly MapRoom[], f: PickField): { one: (strin
 }
 
 /** The fields Paint puts on rooms. */
-export type PaintField = 'light' | 'monsters' | 'control';
+export type PaintField = 'looks' | 'light' | 'monsters' | 'control';
 
-export const PAINT_FIELDS: PaintField[] = ['light', 'monsters', 'control'];
+export const PAINT_FIELDS: PaintField[] = ['looks', 'light', 'monsters', 'control'];
 
 /** How the map is coloured while each field is painted, so the paint shows as it goes on. */
-export const PAINT_COLOUR: Record<PaintField, ColourBy> = { light: 'light', monsters: 'monsters', control: 'area' };
+export const PAINT_COLOUR: Record<PaintField, ColourBy> = { looks: 'looks', light: 'light', monsters: 'monsters', control: 'area' };
 
-/** A room's values in a field's columns, as numbers (for the fields Paint puts on rooms). */
-export const valuesOf = (r: MapRoom, f: PickField): number[] => f.columns.map((c) => Number(mapValue(r, c) ?? 0));
+/**
+ * A room's values in a field's columns, as numbers (for the fields Paint puts on rooms). A
+ * description is painted from a room, so Paint holds the room's number for it: its look's number
+ * changes each time the map is read.
+ */
+export const valuesOf = (r: MapRoom, f: PickField): number[] => (f.id === 'looks' ? [r.room] : f.columns.map((c) => Number(mapValue(r, c) ?? 0)));
 
 // ---- the rooms picked as a stamp ------------------------------------------------------------
 

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { layOut, type Spot } from './layout.ts';
 import type { MapRoom } from './model.ts';
 import { lightWord } from './light.ts';
-import { after, changing, clickHow, drawnNear, holds, howOf, inside, lookOf, PAINT_COLOUR, PAINT_FIELDS, PICK_FIELDS, PICK_TOOLS, regionOf, shapeOf, shared, sharedOf, stampName, valuesOf, wayIn, withValues } from './picks.ts';
+import { after, changing, clickHow, DESC_COLUMNS, DESC_LINE_MAX, descLines, drawnNear, holds, howOf, inside, LOOK, lookOf, mapValue, PAINT_COLOUR, PAINT_FIELDS, PICK_FIELDS, PICK_TOOLS, regionOf, shapeOf, shared, sharedOf, stampName, valuesOf, wayIn, wireValues, withValues } from './picks.ts';
 import { placed, stamped } from './stamps.ts';
 
 const [N, S, E, W, U, D] = [0, 1, 2, 3, 8, 9];
@@ -130,8 +130,25 @@ test('a stroke of Paint changes only the rooms without its values, and each fiel
   assert.deepEqual(valuesOf(withValues(room(5, 'Den'), [['Control Room', 12]]), field('control')), [12]);
   // Paint is the fifth way of the Select tool, and each of its fields has a colouring that shows it
   assert.equal(PICK_TOOLS[4]!.id, 'paint');
-  assert.deepEqual(PAINT_FIELDS.map((f) => PAINT_COLOUR[f]), ['light', 'monsters', 'area']);
+  assert.deepEqual(PAINT_FIELDS.map((f) => PAINT_COLOUR[f]), ['looks', 'light', 'monsters', 'area']);
   for (const f of PAINT_FIELDS) assert.ok(field(f), `${f} is a field the bar sets too`);
+});
+
+test('a description is set as its look on the map and as its lines on the server', () => {
+  const field = (id: string) => PICK_FIELDS.find((f) => f.id === id)!;
+  const road = { ...room(1, 'Road'), look: 2 };
+  const den = room(5, 'Den');
+  // Paint holds the room a description is taken from
+  assert.deepEqual(valuesOf(road, field('looks')), [1]);
+  assert.equal(mapValue(den, LOOK), -1, 'no description');
+  assert.equal(withValues(den, [[LOOK, 2]]).look, 2);
+  assert.equal(withValues(road, [[LOOK, -1]]).look, undefined);
+  assert.ok(holds(road, [[LOOK, 2]]));
+  assert.deepEqual(changing(new Map([[1, road], [5, den]]), [1, 5], [[LOOK, 2]]), [5]);
+  const lines = descLines(`A dusty road.  \r\n${'x'.repeat(80)}\n\n\n`);
+  assert.deepEqual(lines, ['A dusty road.', 'x'.repeat(DESC_LINE_MAX), '', '', '', '', '']);
+  assert.deepEqual(wireValues([[LOOK, 2], ['Desc 0', 'A dusty road.']]), [['Desc 0', 'A dusty road.']]);
+  assert.deepEqual(DESC_COLUMNS, ['Desc 0', 'Desc 1', 'Desc 2', 'Desc 3', 'Desc 4', 'Desc 5', 'Desc 6']);
 });
 
 /**

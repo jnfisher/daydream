@@ -17,9 +17,11 @@ import {
   BRUSH_SIZES,
   changing,
   clickHow,
+  DESC_COLUMNS,
   holds,
   howOf,
   inside,
+  LOOK,
   lookOf,
   onRooms,
   PAINT_COLOUR,
@@ -30,6 +32,7 @@ import {
   shapeOf,
   STAMP_ROOMS_MAX,
   valuesOf,
+  wireValues,
   withValues,
   type PaintField,
   type PickField,
@@ -93,7 +96,7 @@ export class Selector implements MapTool {
   /** The field Paint puts on rooms. */
   paintField = $state<PaintField>('light');
   /** What Paint puts in each field's columns, as typed (null while a box is empty). */
-  paints = $state<Record<PaintField, (number | null)[]>>({ light: [0], monsters: [0, 0, 0, 0], control: [0] });
+  paints = $state<Record<PaintField, (number | null)[]>>({ looks: [0], light: [0], monsters: [0, 0, 0, 0], control: [0] });
   /** The pipette out: a click takes a room's value instead of painting (Alt does it with a mouse). */
   dropper = $state(false);
   /** Alt held down: Paint takes a room's value instead. */
@@ -186,7 +189,8 @@ export class Selector implements MapTool {
     }
     const by = PAINT_COLOUR[this.paintField];
     this.host.colour(by);
-    if (say) this.host.say(`Paint: the map is coloured by ${by} while you paint ${this.paintDef.label.toLowerCase()}, so the paint shows.`, true);
+    const named = by === 'looks' ? 'description' : by;
+    if (say) this.host.say(`Paint: the map is coloured by ${named} while you paint ${this.paintDef.label.toLowerCase()}, so the paint shows.`, true);
   }
 
   /** The canvas's cursor follows the pipette. */
@@ -250,13 +254,14 @@ export class Selector implements MapTool {
       return;
     }
     const set = new Set(rooms);
+    const wire = this.wire(values, set);
     h.patch(this.scene.rooms.map((r) => (set.has(r.room) ? withValues(r, values) : r)));
     h.send(
-      () => api.mapSet({ map: m, rooms, values, what: f.label }),
+      async () => api.mapSet({ map: m, rooms, values: await wire(), what: f.label }),
       (out) =>
-        out.changed >= rooms.length || !out.changed
+        out.records >= rooms.length || !out.records
           ? `Set ${what} ${onRooms(m, rooms)}`
-          : `Set ${what} on ${out.changed.toLocaleString()} of the ${rooms.length.toLocaleString()} rooms (the others had it already)`,
+          : `Set ${what} on ${out.records.toLocaleString()} of the ${rooms.length.toLocaleString()} rooms (the others had it already)`,
     );
     sfx('pop');
   }
@@ -292,6 +297,8 @@ export class Selector implements MapTool {
     switch (id) {
       case 'name':
         return one[0] ? `“${one[0]}”` : 'No name';
+      case 'looks':
+        return this.scene.lookLabel(a);
       case 'light':
         return `${a}, ${lightWord(a).toLowerCase()}`;
       case 'monsters':
@@ -303,9 +310,27 @@ export class Selector implements MapTool {
     }
   }
 
+  /** A room of the map, by number. */
+  roomOf(n: number): MapRoom | undefined {
+    return this.scene.by.get(n);
+  }
+
+  /** Sets a description typed (its seven lines) on the rooms picked; their names stay. */
+  setDescription(lines: readonly string[]): void {
+    const look = this.scene.addLook(lines);
+    this.set(fieldOf('looks'), [[LOOK, look], ...DESC_COLUMNS.map((c, i): [string, string] => [c, lines[i] ?? ''])]);
+  }
+
+  /** A room's value in the field Paint puts on rooms, for a person. */
+  paintWords(r: MapRoom): string {
+    const f = this.paintDef;
+    return f.id === 'looks' ? this.words('looks', [r.look ?? -1]) : this.words(f.id, valuesOf(r, f));
+  }
+
   /** What is wrong with values typed for a field, if anything. */
   problemOf(f: PickField, nums: readonly (number | null | undefined)[]): string {
     if (f.id === 'name') return '';
+    if (f.id === 'looks') return this.scene.by.has(Number(nums[0])) ? '' : `Take a description from a room: ${this.host.coarse ? 'tap' : 'click'} the pipette, then a room.`;
     for (const [i, c] of f.columns.entries()) {
       const v = nums[i];
       if (typeof v !== 'number' || !Number.isInteger(v)) return `${c} takes a whole number.`;
@@ -321,7 +346,24 @@ export class Selector implements MapTool {
   /** What Paint puts on rooms: each of its field's columns, and its value. */
   private paintValues(): [string, number][] {
     const nums = this.paints[this.paintField];
+    // a description is painted from a room: its look as the map numbers it now
+    if (this.paintField === 'looks') return [[LOOK, this.scene.by.get(nums[0] ?? 0)?.look ?? -1]];
     return this.paintDef.columns.map((c, i) => [c, nums[i] ?? 0]);
+  }
+
+  /**
+   * How a set's values reach the server: the description's number becomes its lines, read from
+   * a room that has it and is not one being set (`rooms`), as the map has it before the set.
+   */
+  private wire(values: readonly [string, string | number][], rooms: ReadonlySet<number>): () => Promise<[string, string | number][]> {
+    const look = values.find(([c]) => c === LOOK)?.[1];
+    if (look === undefined || values.some(([c]) => DESC_COLUMNS.includes(c))) return async () => wireValues(values);
+    const from = Number(look) < 0 ? undefined : this.scene.rooms.find((r) => r.look === look && !rooms.has(r.room))?.room;
+    const m = this.host.map;
+    return async () => {
+      const lines = from === undefined ? DESC_COLUMNS.map(() => '') : await api.row('Rooms', [m, from]).then((row) => DESC_COLUMNS.map((c) => String(row.values[c] ?? '')));
+      return [...wireValues(values), ...DESC_COLUMNS.map((c, i): [string, string] => [c, lines[i]!])];
+    };
   }
 
   /** A stroke of Paint let go of: the rooms it went over take the paint, shown at once and written as one save that one undo takes back. */
@@ -341,12 +383,13 @@ export class Selector implements MapTool {
     }
     const m = h.map;
     const set = new Set(rooms);
+    const wire = this.wire(values, set);
     h.patch(this.scene.rooms.map((r) => (set.has(r.room) ? withValues(r, values) : r)));
     h.send(
       // the history's line: "Set Light -175 on 12 rooms of map 1"
-      () => api.mapSet({ map: m, rooms, values, what: f.columns.length === 1 ? `${f.columns[0]} ${values[0]![1]}` : f.label }),
+      async () => api.mapSet({ map: m, rooms, values: await wire(), what: f.id !== 'looks' && f.columns.length === 1 ? `${f.columns[0]} ${values[0]![1]}` : f.label }),
       (out) => {
-        const n = out.changed && out.changed < rooms.length ? out.changed : rooms.length;
+        const n = out.records && out.records < rooms.length ? out.records : rooms.length;
         const had = stroke.size - n;
         return `Painted ${what} ${n === rooms.length ? onRooms(m, rooms) : `on ${n.toLocaleString()} rooms`}${had ? ` (${had.toLocaleString()} had it already)` : ''}`;
       },
@@ -363,7 +406,7 @@ export class Selector implements MapTool {
     const f = this.paintDef;
     const v = valuesOf(r, f);
     this.paints[this.paintField] = v;
-    this.host.say(`Took ${f.label.toLowerCase()} (${this.words(f.id, v)}) from ${this.host.called(r.room)}.`);
+    this.host.say(`Took ${f.label.toLowerCase()} (${this.paintWords(r)}) from ${this.host.called(r.room)}.`);
     sfx('toggle');
   }
 
@@ -383,7 +426,7 @@ export class Selector implements MapTool {
     const at = `Room ${this.host.map}/${r.room}`;
     if (this.tool === 'paint') {
       const f = this.paintDef;
-      return `${at}: ${f.label.toLowerCase()} ${this.words(f.id, valuesOf(r, f))}.${this.dropper || this.alt ? ` ${this.host.coarse ? 'Tap' : 'Click'} to take it.` : ''}`;
+      return `${at}: ${f.label.toLowerCase()} ${this.paintWords(r)}.${this.dropper || this.alt ? ` ${this.host.coarse ? 'Tap' : 'Click'} to take it.` : ''}`;
     }
     if (this.tool !== 'wand') return `${at}${this.picked.has(r.room) ? ', picked' : ''}`;
     const k = this.regionOf(r.room).length;
