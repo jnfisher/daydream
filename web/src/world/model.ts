@@ -32,6 +32,18 @@ export interface MapRoom {
   max_index: number;
   max_regen: number;
   light: number;
+  /** Its description, as the answer's `looks` number it: rooms whose lines read the same share one. None: it has none. */
+  look?: number;
+}
+
+/** A description some of the map's rooms share, word for word. */
+export interface MapLook {
+  /** Its first line with words on it. */
+  first: string;
+  /** The name most of its rooms have (empty: none is named). */
+  name: string;
+  /** How many of the map's rooms have it. */
+  rooms: number;
 }
 
 export interface MapAnswer {
@@ -41,6 +53,8 @@ export interface MapAnswer {
   /** Each map's commonest room name. */
   names?: MapName[];
   rooms: MapRoom[];
+  /** The rooms' descriptions, the one most rooms have first. */
+  looks?: MapLook[];
   /** The map change exits between maps, by the two maps and the way they go. */
   links?: MapLink[];
   /** The links no exit draws that start or end on the map (crates/daydream-nmr/src/scripted.rs). */

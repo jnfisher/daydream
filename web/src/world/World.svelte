@@ -275,7 +275,7 @@
         pins = levels ? levelPins : flatPins;
         pinCount = pins.size;
       }
-      scene.setRooms(a.rooms, pins, levels, moved);
+      scene.setRooms(a.rooms, pins, levels, moved, a.looks ?? []);
       notesRead = a.notes ?? [];
       if (noter) noter.load(map, notesRead);
       else if (notesRead.length) void loadNotes();

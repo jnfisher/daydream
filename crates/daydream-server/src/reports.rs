@@ -9,7 +9,7 @@
 //! | `GET /api/reports/npc-rooms` | each room's permanent NPC |
 //! | `GET /api/quests?file=default\|custom` | the realm folder's `NMR-Quests.txt` or `NMR-QuestsCustom.txt`, as text |
 //! | `GET /api/reports/room-indexes` | the monster index runs rooms' ranges cover, by group |
-//! | `GET /api/map?map=` | one map's rooms and exits, the realm's maps (map 1 when none is given) with each one's commonest room name (`names`) and the map change exits between them (`links`), and where rooms moved by hand are drawn ([`crate::pins`]) |
+//! | `GET /api/map?map=` | one map's rooms and exits, the realm's maps (map 1 when none is given) with each one's commonest room name (`names`) and the map change exits between them (`links`), the map's descriptions (`looks`, which each room's `look` numbers), and where rooms moved by hand are drawn ([`crate::pins`]) |
 //!
 //! `rooms`, `shops` and `users` default to true.
 
@@ -148,7 +148,7 @@ pub(crate) async fn map(
         let rooms: std::collections::HashSet<i64> = view.rooms.iter().map(|r| r.room).collect();
         let up_down = view.rooms.iter().any(|r| r.exits.iter().any(|e| e.dir >= 8 && e.dir <= 9 && rooms.contains(&e.to)));
         let levels = part.in_levels(up_down);
-        Ok(json!({ "map": map, "maps": view.maps, "names": view.names, "rooms": view.rooms, "links": view.links, "scripts": view.scripts, "pins": part.pins, "levels": levels, "level_pins": part.level_pins, "notes": part.notes }))
+        Ok(json!({ "map": map, "maps": view.maps, "names": view.names, "rooms": view.rooms, "looks": view.looks, "links": view.links, "scripts": view.scripts, "pins": part.pins, "levels": levels, "level_pins": part.level_pins, "notes": part.notes }))
     })
     .await
 }
