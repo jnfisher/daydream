@@ -98,6 +98,10 @@ test.describe('on the map', () => {
     const spawns = new RoomSpawnsView(world.inspector);
     await expect(spawns.rows).toHaveCount(s.pool.length);
     await expect(spawns.root).toContainText('Always here: Mayor Godfrey');
+    // Max Regen and the rest of the spawn fields up top, without opening the full page
+    const facts = world.inspector.getByRole('group', { name: 'Spawn fields' });
+    await expect(facts).toContainText(`Max Regen${s.regen}`);
+    await expect(facts).toContainText(`Index${s.min}–${s.max}`);
     await spawns.table.getByRole('button', { name: 'guardsman', exact: true }).click();
     const card = new Inspector(page);
     await expect(card.title).toHaveText('guardsman');
