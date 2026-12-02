@@ -45,6 +45,21 @@ pub struct MapRoom {
     pub max_index: i64,
     pub max_regen: i64,
     pub light: i64,
+    /// Its description, as the map's [`MapView::looks`] number it (none: it has none). Rooms
+    /// whose seven lines read the same, word for word, share one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look: Option<usize>,
+}
+
+/// A description some of a map's rooms have, word for word (`Desc 0` to `Desc 6`).
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct MapLook {
+    /// Its first line with words on it, to tell it by.
+    pub first: String,
+    /// The name most of its rooms have (a tie goes to the lower room's; empty when none is named).
+    pub name: String,
+    /// How many of the map's rooms have it.
+    pub rooms: usize,
 }
 
 /// The map change exits from one map to another: the world's portals between two maps, one way.
@@ -79,6 +94,9 @@ pub struct MapView {
     pub names: Vec<MapName>,
     /// The rooms of the map asked for, in room order.
     pub rooms: Vec<MapRoom>,
+    /// The descriptions of the map's rooms, the one most rooms have first (a tie goes to the
+    /// one of the lower room): what [`MapRoom::look`] numbers.
+    pub looks: Vec<MapLook>,
     /// Every pair of maps a map change exit leads between, one way, by `from` and `to` (a map
     /// change onto its own map is left out).
     pub links: Vec<MapLink>,
@@ -111,6 +129,7 @@ fn map_columns() -> Vec<String> {
     ]
     .map(String::from)
     .into();
+    out.extend((0..7).map(|d| format!("Desc {d}")));
     for stem in ["Exit", "Type", "Para1", "Para2", "Para3", "Para4"] {
         out.extend((0..10).map(|d| format!("{stem} {d}")));
     }
@@ -140,12 +159,25 @@ pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, R
     let p2 = rows.family("Para2", 10, "")?;
     let p3 = rows.family("Para3", 10, "")?;
     let p4 = rows.family("Para4", 10, "")?;
+    let desc = rows.family("Desc", 7, "")?;
+    // each room's description, as one text (none when it has no words)
+    let described = |r: &[crate::schema::Value]| {
+        let lines: Vec<String> = desc.iter().map(|&c| text(&r[c])).collect();
+        let whole = lines.join("\n");
+        let whole = whole.trim_matches(|c: char| c == '\n' || c.is_whitespace());
+        (!whole.is_empty()).then(|| whole.to_string())
+    };
+    let mut descs: std::collections::HashMap<i64, String> = Default::default();
     let mut out: Vec<MapRoom> = rows
         .0
         .rows
         .iter()
         .filter(|r| n(&r[mapn]) == map)
         .map(|r| MapRoom {
+            look: described(r).map(|d| {
+                descs.insert(n(&r[room]), d);
+                0
+            }),
             room: n(&r[room]),
             name: text(&r[name]),
             exits: (0..10)
@@ -176,6 +208,7 @@ pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, R
         })
         .collect();
     out.sort_by_key(|r| r.room);
+    let looks = number_looks(&mut out, &descs);
     let mut maps: std::collections::BTreeMap<i64, usize> = Default::default();
     let mut links: std::collections::BTreeMap<(i64, i64), MapLink> = Default::default();
     // by map, each room name's count and its lowest room
@@ -230,9 +263,71 @@ pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, R
         maps: maps.into_iter().collect(),
         names,
         rooms: out,
+        looks,
         links: links.into_values().collect(),
         scripts,
     })
+}
+
+/// Numbers the rooms' descriptions (`descs`, by room; the rooms are in room order): the one
+/// most rooms have first, a tie going to the one of the lower room.
+fn number_looks(
+    rooms: &mut [MapRoom],
+    descs: &std::collections::HashMap<i64, String>,
+) -> Vec<MapLook> {
+    // each description's rooms, in the order first met, and its rooms' names in the same way
+    let mut seen: std::collections::HashMap<&str, usize> = Default::default();
+    let mut found: Vec<(&str, usize)> = Vec::new();
+    let mut names: Vec<Vec<(String, usize)>> = Vec::new();
+    for r in rooms.iter() {
+        if let Some(d) = descs.get(&r.room) {
+            let i = *seen.entry(d.as_str()).or_insert_with(|| {
+                found.push((d.as_str(), 0));
+                names.push(Vec::new());
+                found.len() - 1
+            });
+            found[i].1 += 1;
+            let name = r.name.trim();
+            if !name.is_empty() {
+                match names[i].iter_mut().find(|(n, _)| n == name) {
+                    Some(n) => n.1 += 1,
+                    None => names[i].push((name.to_string(), 1)),
+                }
+            }
+        }
+    }
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    order.sort_by_key(|&i| (std::cmp::Reverse(found[i].1), i));
+    let mut number = vec![0; found.len()];
+    for (at, &i) in order.iter().enumerate() {
+        number[i] = at;
+    }
+    for r in rooms.iter_mut() {
+        r.look = descs.get(&r.room).map(|d| number[seen[d.as_str()]]);
+    }
+    order
+        .into_iter()
+        .map(|i| {
+            let (d, rooms) = found[i];
+            let first = d
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("");
+            // the commonest, the first met (the lowest room's) of a tie
+            let name = names[i]
+                .iter()
+                .enumerate()
+                .max_by_key(|(at, (_, count))| (*count, std::cmp::Reverse(*at)))
+                .map(|(_, (n, _))| n.clone())
+                .unwrap_or_default();
+            MapLook {
+                first: first.to_string(),
+                name,
+                rooms,
+            }
+        })
+        .collect()
 }
 
 /// The exit back: N for S, E for W, NE for SW, U for D, and so on.

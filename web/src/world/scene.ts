@@ -21,8 +21,8 @@
 
 import { alongWay, lineTo, reachJoin, reachLine, type Reach } from './build';
 import { cellKey, OPPOSITE, SHEET_HEAD, sheetAt, sheetsOf, STEP, type Layout, layOut, layOutLevels, type Levels, type Sheet, type Spot } from './layout';
-import { biomeOf, contrast, exitLook, iconPaths, palette, tintOf, type Biome, type ColourBy, type ExitLook, type IconName, type MapStyle, type Palette, type Tint } from './look';
-import type { MapExit, MapRoom } from './model';
+import { biomeOf, contrast, exitLook, iconPaths, lookLabels, palette, tintOf, type Biome, type ColourBy, type ExitLook, type IconName, type LookTint, type MapStyle, type Palette, type Tint } from './look';
+import type { MapExit, MapLook, MapRoom } from './model';
 import type { Wire, WireKind } from './wires';
 
 /** A grid cell, in pixels at 100%. */
@@ -305,6 +305,10 @@ export class Scene {
   selected: number | null = null;
 
   private colourBy: ColourBy = 'place';
+  /** The map's descriptions, as its rooms' `look` numbers them (as last read: an edit's rooms keep the numbers). */
+  private looks: readonly MapLook[] = [];
+  /** The descriptions' legend words, and how many of the rooms shown have each. */
+  private shared: LookTint[] = [];
   private edited = new Set<number>();
   /** Legend keys picked out: the other rooms fade. Empty: none fade. */
   private spot = new Set<string>();
@@ -404,8 +408,9 @@ export class Scene {
    * kept when not given). The camera stays where it is, and in levels so does the level shown,
    * unless `fresh` (another map): then it is the start room's.
    */
-  setRooms(rooms: MapRoom[], pins?: ReadonlyMap<number, Spot>, levels?: boolean, fresh = false): void {
+  setRooms(rooms: MapRoom[], pins?: ReadonlyMap<number, Spot>, levels?: boolean, fresh = false, looks?: readonly MapLook[]): void {
     this.rooms = rooms;
+    if (looks) this.looks = looks;
     this.by = new Map(rooms.map((r) => [r.room, r]));
     this.start = this.by.has(1) ? 1 : (rooms[0]?.room ?? 1);
     if (pins) this.pins = pins;
@@ -831,6 +836,9 @@ export class Scene {
   }
 
   private retint() {
+    // a room an edit made shares its description with the room it copies
+    this.shared = lookLabels(this.looks).map((label) => ({ label, rooms: 0 }));
+    for (const r of this.rooms) if (r.look !== undefined && this.shared[r.look]) this.shared[r.look]!.rooms++;
     this.tints = new Map();
     for (const r of this.rooms) this.tints.set(r.room, this.tintFor(r));
     this.miniCache = null;
@@ -839,7 +847,7 @@ export class Scene {
 
   /** The colour a room is drawn in, as the map is coloured now (a room as an edit would leave it, too). */
   tintFor(r: MapRoom): Tint {
-    return tintOf(r, this.colourBy, this.pal, this.biomes.get(r.room) ?? 'other', this.edited.has(r.room));
+    return tintOf(r, this.colourBy, this.pal, this.biomes.get(r.room) ?? 'other', this.edited.has(r.room), this.shared);
   }
 
   private faded(n: number): boolean {

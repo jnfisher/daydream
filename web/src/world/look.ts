@@ -2,7 +2,7 @@
 // the symbol each kind of exit carries, so colour is never the only sign.
 
 import { ICONS, type IconNode } from './icons.ts';
-import type { MapExit, MapRoom } from './model.ts';
+import type { MapExit, MapLook, MapRoom } from './model.ts';
 import type { WireKind } from './wires.ts';
 import { LIGHT_WORDS } from './light.ts';
 
@@ -238,10 +238,11 @@ export function mix(a: string, b: string, t: number): string {
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 
-export type ColourBy = 'place' | 'area' | 'monsters' | 'light' | 'edits';
+export type ColourBy = 'place' | 'looks' | 'area' | 'monsters' | 'light' | 'edits';
 
 export const COLOUR_BY: { id: ColourBy; label: string }[] = [
   { id: 'place', label: 'Place' },
+  { id: 'looks', label: 'Description' },
   { id: 'area', label: 'Area' },
   { id: 'monsters', label: 'Monsters' },
   { id: 'light', label: 'Light' },
@@ -256,8 +257,42 @@ export interface Tint {
 }
 
 
-export function tintOf(r: MapRoom, by: ColourBy, p: Palette, biome: Biome, edited: boolean): Tint {
+/** A description as the legend shows it, and how many of the rooms shown have it. */
+export interface LookTint {
+  label: string;
+  rooms: number;
+}
+
+/**
+ * The legend's words for each description: the name most of its rooms have and its first line,
+ * cut short. Descriptions that would read the same are numbered, the most shared first.
+ */
+export function lookLabels(looks: readonly Pick<MapLook, 'first' | 'name'>[]): string[] {
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  const out = looks.map((l) => {
+    const first = l.first.trim();
+    const name = l.name.trim();
+    if (!name) return cut(first || 'A description', 48);
+    return first ? `${cut(name, 24)}: ${cut(first, Math.max(16, 46 - Math.min(name.length, 24)))}` : cut(name, 48);
+  });
+  const seen = new Map<string, number>();
+  return out.map((l) => {
+    const n = (seen.get(l) ?? 0) + 1;
+    seen.set(l, n);
+    return n > 1 ? `${l} (${n})` : l;
+  });
+}
+
+export function tintOf(r: MapRoom, by: ColourBy, p: Palette, biome: Biome, edited: boolean, looks: readonly LookTint[] = []): Tint {
   switch (by) {
+    case 'looks': {
+      // the looks come most shared first, so the commonest get the swatches' own colours
+      const at = r.look;
+      const look = at === undefined ? undefined : looks[at];
+      if (at === undefined) return { key: 'none', label: 'No description', colour: mix(p.plain, p.deep, 0.5) };
+      if (!look || look.rooms < 2) return { key: 'own', label: 'A description of its own', colour: p.plain };
+      return { key: `d${at}`, label: look.label, colour: p.swatches[at % p.swatches.length]! };
+    }
     case 'place': {
       if (!p.upDown) return { key: biome, label: BIOMES[biome], colour: p.biome[biome] };
       // NMR's map: green for a way up, yellow for a way down, cyan for both
