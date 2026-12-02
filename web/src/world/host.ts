@@ -17,6 +17,10 @@ export interface Host {
   readonly selected: MapRoom | null;
   /** How much of the map's right side the room card covers, in pixels. */
   readonly card: number;
+  /** Whether the map is drawn in levels. */
+  readonly levels: boolean;
+  /** Draws the map in levels, or flat (Ctrl+Z or its toast takes it back). */
+  setLevels(on: boolean): void;
   /** Where this map's rooms moved by hand are drawn (as it is drawn now: flat, or in levels). */
   readonly pins: ReadonlyMap<number, Spot>;
   /** The longest name a room takes. */

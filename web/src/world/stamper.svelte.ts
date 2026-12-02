@@ -7,7 +7,7 @@ import { api } from '../api';
 import { sfx } from '../shell/prefs.svelte';
 import { localStep, realmChanged } from '../shell/state.svelte';
 import type { Host } from './host';
-import { cellsOf, STEP, type Spot } from './layout';
+import { cellKey, cellsOf, STEP, type Layout, type Spot } from './layout';
 import { KEY_DIR } from './model';
 import { kindOf, saved } from './saved.svelte';
 import type { MapTool, Pen } from './scene';
@@ -30,9 +30,13 @@ export class Stamper implements MapTool {
   mods = $state.raw({ shift: false, alt: false });
   /** The cell the held stamp's first cell is over. */
   aim = $state.raw<[number, number] | null>(null);
+  /** Where it goes: on the level shown (0), or a level up (8) or down (9) from the room it is aimed at. */
+  rise = $state<0 | 8 | 9>(0);
   /** The held stamp as it would go down where it is aimed, and the room its new rooms copy. */
   ghost = $state.raw<Placed | null>(null);
   brush = $state<number | null>(null);
+  /** Put a level up or down: the room it rises from, the level it goes on, and how far it is drawn from where that level has its cells. */
+  private lift: Lift | null = null;
   /** The cell the pointer last aimed it at: a second tap there puts it down. */
   private aimed: string | null = null;
   private readonly close: () => void;
@@ -45,10 +49,11 @@ export class Stamper implements MapTool {
   /** What the held stamp would do where it is aimed, for the drawer. */
   said = $derived.by(() => {
     const g = this.ghost;
-    if (!g) return '';
+    if (!g) return this.rise && this.aim ? `Aim its way in at a room: it goes on the level ${this.rise === 8 ? 'above' : 'below'} that room, joined to it by ${this.rise === 8 ? 'up' : 'down'}.` : '';
     const makes = g.rooms.length || g.links.some((l) => l.sort === 'make' || l.sort === 'replace');
     if (!makes) return g.count.left ? 'Here: nothing, the exits in its way are left (Alt replaces them).' : 'Here: nothing, it is all there already.';
-    return `Here: ${summary(this.host.map, g)}.`;
+    const lv = this.lift ? `, a level ${this.rise === 8 ? 'up' : 'down'} from ${this.host.called(this.lift.room)}` : '';
+    return `Here${lv}: ${summary(this.host.map, g)}.`;
   });
 
   /** The drawer opened (the stamps saved from the map read afresh) or put away (and the stamp held with it). */
@@ -140,6 +145,13 @@ export class Stamper implements MapTool {
     this.reghost();
   }
 
+  /** On the level shown (0), or a level up (8) or down (9) from the room it is aimed at: a map drawn flat is drawn in levels first. */
+  setRise(d: 0 | 8 | 9): void {
+    if (d && !this.host.levels) this.host.setLevels(true);
+    this.rise = d;
+    this.reghost();
+  }
+
   /** The map's rooms or places changed (`moved`: it is another map). */
   changed(moved: boolean): void {
     if (moved) this.aim = null;
@@ -177,6 +189,8 @@ export class Stamper implements MapTool {
     else if (e.key === '}') this.size(1, 1);
     else if (e.key === ' ' && k.random) this.roll();
     else if (key === 'j') this.setSeam(!this.seam);
+    else if (key === 'u') this.setRise(this.rise === 8 ? 0 : 8);
+    else if (key === 'd') this.setRise(this.rise === 9 ? 0 : 9);
     else return false;
     e.preventDefault();
     return true;
@@ -224,16 +238,44 @@ export class Stamper implements MapTool {
     return [(x0 + x1) / 2, (y0 + y1) / 2];
   }
 
-  /** The held stamp at (x, y), as it would go down. */
+  /** The held stamp at (x, y), as it would go down (and `lift` with it). */
   private placeAt(x: number, y: number, o: StampOptions): Placed | null {
     const sc = this.host.scene;
     const k = this.kind;
-    return sc.layout && k ? placed(sc.by, sc.layout, turned(k.make(this.sizes, this.seed), this.way), x, y, o) : null;
+    this.lift = null;
+    if (!sc.layout || !k) return null;
+    const shape = turned(k.make(this.sizes, this.seed), this.way);
+    if (!this.rise) return placed(sc.by, sc.layout, shape, x, y, o);
+    const at = this.liftAt(x, y);
+    if (!at) return null;
+    this.lift = at;
+    const [tx, ty] = [x - at.dx, y - at.dy];
+    const p = placed(sc.by, at.level, shape, at.x, at.y, o, { room: at.room, dir: this.rise, x: tx, y: ty });
+    return shifted(p, at.dx, at.dy);
+  }
+
+  /**
+   * A level up or down from the room drawn at (x, y): the level's own layout, where the stamp's
+   * way in goes on it (the room's own cell: up and down lead to the same place), and how far from
+   * those cells it is drawn: over the room aimed at, where the pointer is (that level's own sheet,
+   * when every level is drawn at once, is often out of view).
+   */
+  private liftAt(x: number, y: number): Lift | null {
+    const sc = this.host.scene;
+    const st = sc.stack;
+    const room = sc.layout?.cell.get(cellKey(x, y));
+    if (!st || room === undefined) return null;
+    const b = st.at.get(room);
+    if (!b) return null;
+    const z = b.z + (this.rise === 8 ? 1 : -1);
+    return { room, z, level: st.of.get(z) ?? EMPTY, x: b.x, y: b.y, dx: x - b.x, dy: y - b.y };
   }
 
   /** The room new rooms copy when the stamp lands on none: a saved stamp's own (on its map, while it is there), else the room picked, else the start room. (Build mode picks the start room when it opens, so the room picked is often no choice at all.) */
   private fallback(): number {
     const h = this.host;
+    // a level up or down: the room it rises from, as a dig up copies it
+    if (this.lift) return this.lift.room;
     const own = this.kind?.brush;
     if (own && own.map === h.map && h.scene.by.has(own.room)) return own.room;
     return h.selected?.room ?? h.scene.start;
@@ -276,10 +318,22 @@ export class Stamper implements MapTool {
     const before = h.pins;
     const first = before.size === 0;
     const next = new Map(first ? sc.places() : before);
-    for (const c of p.cells) if (c.sort === 'new' && c.room !== null) next.set(c.room, sc.pinAt(c.x, c.y));
-    const said = `Stamped ${what}: ${summary(m0, p)}${first ? '. The map keeps this layout now: rooms stay where they are drawn' : ''}`;
+    // a level up or down: in the cells of that level, not where it is drawn
+    const lift = this.lift;
+    const spot = (cx: number, cy: number): Spot => (lift ? { x: cx - lift.dx, y: cy - lift.dy, z: lift.z } : sc.pinAt(cx, cy));
+    for (const c of p.cells) if (c.sort === 'new' && c.room !== null) next.set(c.room, spot(c.x, c.y));
+    const lv = lift ? ` a level ${this.rise === 8 ? 'up' : 'down'} from ${h.called(lift.room)}` : '';
+    const said = `Stamped ${what}${lv}: ${summary(m0, p)}${first ? '. The map keeps this layout now: rooms stay where they are drawn' : ''}`;
     h.patch(stamped(sc.rooms, p, brush));
     h.showPins(m0, next);
+    // on to the level it went on, to build on there
+    if (lift) {
+      sc.setLevel(lift.z);
+      this.rise = 0;
+      this.aim = null;
+      this.aimed = null;
+      this.reghost();
+    }
     sfx('pop');
     const req = request(m0, brush.room, p, o, what);
     // written once the edits before it are in, then the places its rooms are drawn in; Ctrl+Z
@@ -434,6 +488,27 @@ export class Stamper implements MapTool {
       }
     }
     ctx.globalAlpha = 1;
+    // a level up or down: a triangle its way on the way in
+    if (this.lift && p.cells[0]) {
+      const up = this.rise === 8;
+      const x = sc.sx(p.cells[0].x) - half;
+      const y = sc.sy(p.cells[0].y) - half;
+      const k = Math.max(5, half * 0.55);
+      ctx.fillStyle = P.stamp.fresh;
+      ctx.strokeStyle = P.badge;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, k + 2, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = P.badge;
+      ctx.beginPath();
+      ctx.moveTo(x - k * 0.6, y + (up ? k * 0.35 : -k * 0.35));
+      ctx.lineTo(x + k * 0.6, y + (up ? k * 0.35 : -k * 0.35));
+      ctx.lineTo(x, y + (up ? -k * 0.55 : k * 0.55));
+      ctx.closePath();
+      ctx.fill();
+    }
     // the numbers the new rooms will take
     if (z < 1.1) return;
     ctx.font = `800 ${Math.min(11.5, 0.3 * cell)}px ui-monospace, "Cascadia Mono", Consolas, monospace`;
@@ -451,4 +526,28 @@ export class Stamper implements MapTool {
       ctx.fillText(String(c.room), x, y);
     }
   }
+}
+
+/** A stamp put a level up or down from `room`: the level `z` it goes on and that level's layout, where its way in goes there, and how far from those cells it is drawn. */
+interface Lift {
+  room: number;
+  z: number;
+  level: Layout;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+
+/** A level with no rooms yet. */
+const EMPTY: Layout = { at: new Map(), pinned: new Set(), cell: new Map(), displaced: new Set(), island: new Map(), islands: 0, bounds: { x0: 0, y0: 0, x1: 0, y1: 0 }, labels: [] };
+
+/** A stamp as placed, drawn `dx` and `dy` cells away. */
+function shifted(p: Placed, dx: number, dy: number): Placed {
+  if (!dx && !dy) return p;
+  return {
+    ...p,
+    cells: p.cells.map((c) => ({ ...c, x: c.x + dx, y: c.y + dy })),
+    links: p.links.map((l) => ({ ...l, ax: l.ax + dx, ay: l.ay + dy, bx: l.bx + dx, by: l.by + dy })),
+  };
 }

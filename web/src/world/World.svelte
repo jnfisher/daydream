@@ -489,6 +489,10 @@
     if (h.ghost) {
       const from = named(selected?.room ?? 0);
       const way = DIR_WORDS[h.ghost.dir] ?? '';
+      if (h.ghost.dir > 7) {
+        const up = h.ghost.dir === 8;
+        return { title: `Dig a room ${up ? 'up (U)' : 'down (D)'}`, sub: `A copy of ${from} a level ${up ? 'up' : 'down'}, joined by ${up ? 'up and down' : 'down and up'}. To put a whole shape there, hold a stamp over the room and pick ${up ? 'Above' : 'Below'} in the stamps.` };
+      }
       if (h.ghost.to === null) return { title: `Dig a room ${way}`, sub: `A copy of ${from}, with an exit each way. Drag it out for a corridor, or onto a room to join that one.` };
       return { title: `Join ${way} to ${named(h.ghost.to)}`, sub: `An exit each way between ${from} and room ${map}/${h.ghost.to}. Drag it onto another room to join that one instead.` };
     }
@@ -1017,6 +1021,10 @@
     get pins() {
       return pins;
     },
+    get levels() {
+      return levels;
+    },
+    setLevels,
     get nameMax() {
       return nameMax;
     },
@@ -1864,7 +1872,7 @@
       {#if note}
         {note}
       {:else if stamper?.kind}
-        <b class="mode">Stamp</b> click to put it down <span class="kbd">Q</span><span class="kbd">E</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">Esc</span> put away
+        <b class="mode">Stamp</b> click to put it down <span class="kbd">Q</span><span class="kbd">E</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">U</span><span class="kbd">D</span> {stamper.rise === 8 ? 'above' : stamper.rise === 9 ? 'below' : 'a level up, down'} <span class="kbd">Esc</span> put away
       {:else if stamping}
         <b class="mode">Stamps</b> pick a shape <span class="kbd">1</span>…<span class="kbd">9</span> <span class="kbd">S</span> put them away
       {:else if picking && selector}
@@ -1876,7 +1884,7 @@
       {:else if building && reachNote}
         <b class="mode">{reachNote[0]}</b> {reachNote[1]} {#if reachDrag}<span class="kbd">Esc</span> cancel{:else}· click to make it{/if}
       {:else if building}
-        <b class="mode">Build</b><span class="kbd">←↑→↓</span> dig or join <span class="kbd">3</span><span class="kbd">→</span> a line <span class="kbd">Shift</span> click a line <span class="kbd">.</span> again <span class="kbd">Enter</span> name <span class="kbd">B</span> done
+        <b class="mode">Build</b><span class="kbd">←↑→↓</span> dig or join <span class="kbd">U</span><span class="kbd">D</span> up, down <span class="kbd">3</span><span class="kbd">→</span> a line <span class="kbd">Shift</span> click a line <span class="kbd">.</span> again <span class="kbd">Enter</span> name <span class="kbd">B</span> done
       {:else if selected}
         <span class="kbd">←↑→↓</span> walk its exits <span class="kbd">U</span><span class="kbd">D</span> up and down {#if levelList.length > 1}<span class="kbd">&lt;</span><span class="kbd">&gt;</span> levels {/if}<span class="kbd">P</span> playtest <span class="kbd">N</span> note <span class="kbd">Shift 2</span> close up
       {:else}
