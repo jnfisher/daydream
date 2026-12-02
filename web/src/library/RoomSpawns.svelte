@@ -99,6 +99,14 @@
         <span class="faint">(Perm NPC), made again whenever it is not alive and a player comes in.</span>
       </p>
     {/if}
+    {#if got.type <= 3 && (got.max > 0 || got.regen > 0 || got.type === 3)}
+      <dl class="facts" role="group" aria-label="Spawn fields">
+        <div class:zero={got.regen <= 0}><dt>Max Regen</dt><dd class="num">{n(got.regen)}</dd></div>
+        <div><dt>Group</dt><dd>{groupName(got.group)}</dd></div>
+        <div class:zero={got.max === 0}><dt>Index</dt><dd class="num">{got.min === got.max ? got.min : `${got.min}–${got.max}`}</dd></div>
+        <div><dt>Delay</dt><dd>{got.delay > 0 ? `${n(got.delay)} min` : 'default'}</dd></div>
+      </dl>
+    {/if}
     {#if got.max > 0 || got.regen > 0 || got.type === 3}
       <p class="how">{how}</p>
     {/if}
@@ -160,6 +168,11 @@
   .rspawns p { margin: 0; line-height: 1.45; }
   .how, .perm, .ctl { font-weight: 700; }
   .note { font-size: 12px; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .facts div { display: grid; gap: 1px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .facts dt { font-size: 10.5px; font-weight: 800; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+  .facts dd { margin: 0; font-weight: 800; font-size: 13px; }
+  .facts .zero dd { color: var(--warn); }
   .pool { width: 100%; border-collapse: collapse; font-size: 13px; }
   .pool th, .pool td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .pool thead th { color: var(--ink-3); font-weight: 800; font-size: 11.5px; white-space: nowrap; }
