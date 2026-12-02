@@ -179,3 +179,30 @@ test('rooms the stamp only touches are joined across the seam when asked', () =>
   assert.equal(brushOf(p, 3), 1);
   assert.equal(brushOf(apart, 3), 3);
 });
+
+test('a stamp put a level up joins its way in to the room below by up and down, and lands on the rooms of that level', () => {
+  const U = 8;
+  const D = 9;
+  // a hall (1) with a loft above it (3) a cell east of the hall's own cell
+  const rooms = [room(1, 'Hall', [E, 2]), room(2, 'Yard', [W, 1]), room(3, 'Loft')];
+  const by = new Map(rooms.map((r) => [r.room, r]));
+  const loft = layOut([rooms[2]!], 3, new Map([[3, { x: 1, y: 0 }]]));
+  // a line of three, its way in over the hall's cell (0, 0), going east: the third cell is the loft's
+  const shape: Shape = { cells: [[0, 0], [1, 0], [2, 0]], links: [{ a: 0, dir: E, b: 1 }, { a: 1, dir: E, b: 2 }] };
+  const p = placed(by, loft, shape, 0, 0, undefined, { room: 1, dir: U, x: 0, y: 0 });
+  assert.deepEqual(p.cells.map((c) => c.sort), ['new', 'merge', 'new']);
+  assert.deepEqual(p.rooms, [4, 5]);
+  assert.equal(p.cells[1]!.room, 3);
+  const up = p.links.at(-1)!;
+  assert.deepEqual([up.from, up.dir, up.to, up.sort], [1, U, 4, 'make']);
+  assert.deepEqual(p.exits.get(1)!.map((e) => [e.dir, e.to]), [[E, 2], [U, 4]]);
+  assert.deepEqual(p.exits.get(4)!.map((e) => [e.dir, e.to]), [[E, 3], [D, 1]]);
+  // the room below copies into the new rooms, as a dig up does
+  assert.equal(brushOf(p, 1), 3);
+  assert.equal(request(1, 1, p, { keep: false, overwrite: false, seam: false }, 'a line').links.filter((l) => l.dir === U).length, 1);
+  // a way up there already: left whole
+  const taken = new Map(by).set(1, room(1, 'Hall', [E, 2], [U, 9]));
+  const q = placed(taken, loft, shape, 0, 0, undefined, { room: 1, dir: U, x: 0, y: 0 });
+  assert.equal(q.links.at(-1)!.sort, 'clash');
+  assert.equal(q.count.left, 1);
+});

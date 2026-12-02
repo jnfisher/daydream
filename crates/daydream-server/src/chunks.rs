@@ -6,9 +6,9 @@
 pub(crate) fn get(name: &str) -> Option<&'static str> {
     Some(match name {
         "Checks-SRWJJ7LV.js" => include_str!("chunks/Checks-SRWJJ7LV.js"),
-        "Grid-RQMA47QW.js" => include_str!("chunks/Grid-RQMA47QW.js"),
+        "Grid-IGAKPJAG.js" => include_str!("chunks/Grid-IGAKPJAG.js"),
         "Health-SUOQB2C7.js" => include_str!("chunks/Health-SUOQB2C7.js"),
-        "Library-WVQIABN5.js" => include_str!("chunks/Library-WVQIABN5.js"),
+        "Library-JE6J7QXY.js" => include_str!("chunks/Library-JE6J7QXY.js"),
         "PlayPanel-H57MS7VS.js" => include_str!("chunks/PlayPanel-H57MS7VS.js"),
         "RoomSpawns-YWEZ3TAM.js" => include_str!("chunks/RoomSpawns-YWEZ3TAM.js"),
         "Roster-JN4TJC7M.js" => include_str!("chunks/Roster-JN4TJC7M.js"),
@@ -16,7 +16,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "Story-C36U564F.js" => include_str!("chunks/Story-C36U564F.js"),
         "UserTools-WZJJSSK4.js" => include_str!("chunks/UserTools-WZJJSSK4.js"),
         "Workshop-GT47TVEP.js" => include_str!("chunks/Workshop-GT47TVEP.js"),
-        "World-NIH2G2FB.js" => include_str!("chunks/World-NIH2G2FB.js"),
+        "World-UID5ED7K.js" => include_str!("chunks/World-UID5ED7K.js"),
         "WorldView-64SBWAZI.js" => include_str!("chunks/WorldView-64SBWAZI.js"),
         "chunk-2DCTWDA5.js" => include_str!("chunks/chunk-2DCTWDA5.js"),
         "chunk-2NEVWALB.js" => include_str!("chunks/chunk-2NEVWALB.js"),
@@ -81,6 +81,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "chunk-NM7XN757.js" => include_str!("chunks/chunk-NM7XN757.js"),
         "chunk-OGSPF6Z4.js" => include_str!("chunks/chunk-OGSPF6Z4.js"),
         "chunk-OR266IYL.js" => include_str!("chunks/chunk-OR266IYL.js"),
+        "chunk-PLSJKHLP.js" => include_str!("chunks/chunk-PLSJKHLP.js"),
         "chunk-PRC6ZGXK.js" => include_str!("chunks/chunk-PRC6ZGXK.js"),
         "chunk-QJXUALOX.js" => include_str!("chunks/chunk-QJXUALOX.js"),
         "chunk-R74XS3M6.js" => include_str!("chunks/chunk-R74XS3M6.js"),
@@ -114,7 +115,7 @@ pub(crate) fn get(name: &str) -> Option<&'static str> {
         "parts-KXFEJIR3.js" => include_str!("chunks/parts-KXFEJIR3.js"),
         "parts-MAE3WBEL.js" => include_str!("chunks/parts-MAE3WBEL.js"),
         "picking-LK7T6RHN.js" => include_str!("chunks/picking-LK7T6RHN.js"),
-        "stamping-QOAWI3VG.js" => include_str!("chunks/stamping-QOAWI3VG.js"),
+        "stamping-OVPFUGYS.js" => include_str!("chunks/stamping-OVPFUGYS.js"),
         "transfers-R4KXVB42.js" => include_str!("chunks/transfers-R4KXVB42.js"),
         _ => return None,
     })
