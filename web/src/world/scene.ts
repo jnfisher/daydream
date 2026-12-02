@@ -96,10 +96,11 @@ export interface Hit {
   note?: string;
 }
 
-/** Build mode: a way from the selected room with no exit, into a free cell or a room drawn there. */
+/** Build mode: a way from the selected room with no exit, into a free cell or a room drawn there
+ * (up and down: a level up or down, drawn as a mark on the room's left edge). */
 export interface Ghost {
   dir: number;
-  /** The cell. */
+  /** The cell (up and down: the room's own). */
   x: number;
   y: number;
   /** The room drawn there, or null: the cell is free. */
@@ -444,10 +445,14 @@ export class Scene {
   private relayout() {
     if (this.levelsOn && this.rooms.length) {
       const st = layOutLevels(this.rooms, this.start, this.pins);
+      // drawn flat until now (a first way up dug, or levels chosen): the selected room's level
+      const wasFlat = !this.stack;
       this.stack = st;
       // the level shown stays, unless no room is on it now: then the selected room's, or the nearest
-      if (!st.of.has(this.level)) {
-        const sel = this.selected === null ? undefined : st.at.get(this.selected)?.z;
+      const selZ = this.selected === null ? undefined : st.at.get(this.selected)?.z;
+      if (wasFlat && selZ !== undefined) this.level = selZ;
+      else if (!st.of.has(this.level)) {
+        const sel = selZ;
         this.level = sel ?? [...st.of.keys()].reduce((a, b) => (Math.abs(b - this.level) < Math.abs(a - this.level) ? b : a));
       }
       if (this.sheetsOn && st.of.size > 1) {
@@ -754,7 +759,16 @@ export class Scene {
       const to = l.cell.get(cellKey(p.x + dx, p.y + dy));
       out.push({ dir: d, x: p.x + dx, y: p.y + dy, to: to ?? null });
     }
+    // up and down: always a dig (a level has no cells to join across)
+    for (const d of [8, 9]) if (!r.exits.some((e) => e.dir === d)) out.push({ dir: d, x: p.x, y: p.y, to: null });
     return out;
+  }
+
+  /** Where Build mode's up or down mark is drawn: on the selected room's left edge, where an exit that way shows. */
+  private riseSpot(g: Ghost): { x: number; y: number; r: number } {
+    const half = HALF * S * this.cam.z;
+    const r = Math.max(6.5, 0.16 * S * this.cam.z);
+    return { x: this.sx(g.x) - half - 1, y: this.sy(g.y) + (g.dir === 8 ? -1 : 1) * Math.max(half * 0.48, r + 1), r };
   }
 
   /** Where a join mark is drawn: between the selected room and the room it would join. */
@@ -1055,13 +1069,18 @@ export class Scene {
     if (this.building && !this.tool && z >= GHOSTS) {
       const ghosts = this.ghosts();
       for (const g of ghosts) {
+        if (g.dir < 8) continue;
+        const c = this.riseSpot(g);
+        if (Math.hypot(c.x - px, c.y - py) <= c.r + 3) return { room: null, stub: null, ghost: g };
+      }
+      for (const g of ghosts) {
         if (g.to === null) continue;
         const c = this.joinSpot(g);
         if (Math.hypot(c.x - px, c.y - py) <= c.r + 4) return { room: this.by.get(g.to) ?? null, stub: null, ghost: g };
       }
       const [wx, wy] = this.toWorld(px, py);
       const [gx, gy] = [Math.floor(wx / S), Math.floor(wy / S)];
-      const g = ghosts.find((h) => h.to === null && h.x === gx && h.y === gy);
+      const g = ghosts.find((h) => h.dir < 8 && h.to === null && h.x === gx && h.y === gy);
       if (g) return { room: null, stub: null, ghost: g };
     }
     // chips and marks first: they sit on and beside rooms (portals show sooner)
@@ -1207,7 +1226,7 @@ export class Scene {
         if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 4) {
           drag.moved = true;
           // a free cell or a join mark dragged out (a finger holds it a moment first): a corridor, or a join
-          if (drag.ghost && this.selected !== null && (!drag.touch || performance.now() - drag.at > 350)) {
+          if (drag.ghost && drag.ghost.dir < 8 && this.selected !== null && (!drag.touch || performance.now() - drag.at > 350)) {
             this.reaching = drag.ghost.dir;
             cv.classList.add('reaching');
             this.setHover(null, x, y);
@@ -1639,7 +1658,28 @@ export class Scene {
     else if (this.building && !this.tool && z >= GHOSTS && !carry) {
       for (const g of this.ghosts()) {
         const hot = this.hovered?.ghost?.dir === g.dir;
-        if (g.to === null) {
+        if (g.dir > 7) {
+          // up or down: a dashed disc with a triangle pointing its way
+          const c = this.riseSpot(g);
+          const up = g.dir === 8;
+          ctx.fillStyle = hot ? P.sel : P.badge;
+          ctx.strokeStyle = P.sel;
+          ctx.lineWidth = hot ? 2.4 : 1.6;
+          ctx.setLineDash(hot ? [] : [3, 2]);
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const k = c.r * 0.5;
+          ctx.fillStyle = hot ? P.badge : P.sel;
+          ctx.beginPath();
+          ctx.moveTo(c.x - k, c.y + (up ? k * 0.55 : -k * 0.55));
+          ctx.lineTo(c.x + k, c.y + (up ? k * 0.55 : -k * 0.55));
+          ctx.lineTo(c.x, c.y + (up ? -k * 0.8 : k * 0.8));
+          ctx.closePath();
+          ctx.fill();
+        } else if (g.to === null) {
           const x = this.sx(g.x);
           const y = this.sy(g.y);
           ctx.fillStyle = P.sel;

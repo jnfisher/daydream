@@ -563,6 +563,18 @@ export interface StampOptions {
 
 export const NO_OPTIONS: StampOptions = { keep: false, overwrite: false, seam: false };
 
+/**
+ * A stamp put down a level up or down from a room: its first cell joined to `room` by `dir` (up
+ * or down) and back. `x` and `y` are where the room's end of that link is drawn, in the cells the
+ * stamp is placed in.
+ */
+export interface Stair {
+  room: number;
+  dir: 8 | 9;
+  x: number;
+  y: number;
+}
+
 export interface Placed {
   cells: PlacedCell[];
   links: PlacedLink[];
@@ -577,8 +589,12 @@ export interface Placed {
 /** An exit as a stamp makes it. */
 const plain = (dir: number, to: number): MapExit => ({ dir, to, kind: 0, para1: 0, para2: 0, para3: 0, para4: 0 });
 
-/** Shape `shape` put down with its first cell at (x, y), on the map whose rooms are `by`, drawn as `layout`. */
-export function placed(by: ReadonlyMap<number, MapRoom>, layout: Layout, shape: Shape, x: number, y: number, o: StampOptions = NO_OPTIONS): Placed {
+/**
+ * Shape `shape` put down with its first cell at (x, y), on the map whose rooms are `by`, drawn as
+ * `layout`. With `stair`, `layout` is the level above or below a room, and the stamp's first cell
+ * is joined to that room by up or down.
+ */
+export function placed(by: ReadonlyMap<number, MapRoom>, layout: Layout, shape: Shape, x: number, y: number, o: StampOptions = NO_OPTIONS, stair?: Stair): Placed {
   const mine = new Set<number>();
   const cells: PlacedCell[] = shape.cells.map(([dx, dy]) => {
     const [cx, cy] = [x + dx, y + dy];
@@ -660,6 +676,8 @@ export function placed(by: ReadonlyMap<number, MapRoom>, layout: Layout, shape: 
     }
   };
   for (const l of shape.links) link(cells[l.a]!, cells[l.b]!, l.dir, !!l.oneWay, false);
+  // a level up or down: the room it rises from, joined to the way in
+  if (stair && cells[0]) link({ x: stair.x, y: stair.y, sort: 'merge', room: stair.room }, cells[0], stair.dir, false, false);
   if (o.seam) {
     for (const c of cells) {
       if (c.sort !== 'new') continue;
