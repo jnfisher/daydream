@@ -632,6 +632,8 @@ export const api = {
   /** Where a monster group spawns: its monsters by Index, and its rooms by Index range. */
   spawns: (group: number) => call<Ladder>('GET', `/api/spawns?group=${group}`),
   /** What a room spawns: its pool with each monster's chance, its limits. */
+  /** A room's description and the other rooms of its map that read the same, word for word. */
+  roomLook: (map: number, room: number) => call<{ map: number; room: number; lines: string[]; rooms: number[] }>('GET', `/api/room-look?map=${map}&room=${room}`),
   roomSpawns: (map: number, room: number) => call<RoomSpawns>('GET', `/api/room-spawns?map=${map}&room=${room}`),
   /** The rows of every table that name a record; for a message, what each use reads. */
   references: (table: string, key: Cell[]) =>

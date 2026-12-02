@@ -116,6 +116,11 @@
   $effect(() => {
     if (spawnsHere && !RoomSpawns) void import('../library/RoomSpawns.svelte').then((m) => (RoomSpawns = m.default));
   });
+  /** A room: the other rooms of its map that read the same, read in its own chunk. */
+  let SameLook = $state<typeof import('../library/SameLook.svelte').default | null>(null);
+  $effect(() => {
+    if (shown?.table === 'Rooms' && !SameLook) void import('../library/SameLook.svelte').then((m) => (SameLook = m.default));
+  });
   const text = (v: Cell) => (v === null ? '' : toShown(String(v)));
 
   const set = (col: string) => {
@@ -236,6 +241,11 @@
         <section class="spawns" aria-label="What spawns here">
           <div class="eyebrow">What spawns here</div>
           {#if RoomSpawns}<RoomSpawns map={Number(top.key[0])} room={Number(top.key[1])} {version} />{:else}<p class="faint">Reading the room…</p>{/if}
+        </section>
+      {/if}
+      {#if shown.table === 'Rooms' && SameLook}
+        <section class="same" aria-label="Rooms that read the same">
+          <SameLook map={Number(top.key[0])} room={Number(top.key[1])} {version} alone={false} />
         </section>
       {/if}
       {#if layout.length > 1}

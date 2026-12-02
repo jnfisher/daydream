@@ -65,7 +65,7 @@
   const scatter = $derived(open && section.scatter && peerRows.length ? section.scatter : null);
   $effect(() => {
     if (player && !mine) void import('../players/parts').then((m) => (mine = m));
-    else if (((section.custom && !player) || scatter) && !parts) void import('./parts').then((m) => (parts = m));
+    else if (((section.custom && !player) || scatter || (open && section.same)) && !parts) void import('./parts').then((m) => (parts = m));
   });
 
   const fields = $derived((section.fields ?? []).filter((f) => draft.has(f.col)));
@@ -125,6 +125,9 @@
   {:else if open}
     {#if section.text}
       <GameText {draft} cols={section.text.cols} label={section.text.label} />
+      {#if section.same && parts && table === 'Rooms'}
+        <parts.SameLook map={Number(rowKey[0])} room={Number(rowKey[1])} {version} edited={section.text.cols.some((c) => draft.edited(c))} />
+      {/if}
     {/if}
     {#if fields.length}
       <div class="frows">

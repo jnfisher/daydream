@@ -308,6 +308,19 @@ fn a_map_view_has_its_rooms_exits_and_the_maps() {
         ("A dusty road.", "Road", 2)
     );
     assert!(map_view(&realm, Dos, 7).unwrap().rooms.is_empty());
+    // a room's description, and the rooms of its map that read the same
+    use daydream_nmr::map::same_look;
+    let two = same_look(&realm, Dos, 1, 2).unwrap().unwrap();
+    assert_eq!(two.rooms, [3]);
+    assert_eq!(&two.lines[..3], ["", "A dusty road.", "Carts pass."]);
+    assert!(
+        same_look(&realm, Dos, 1, 1)
+            .unwrap()
+            .unwrap()
+            .rooms
+            .is_empty()
+    );
+    assert!(same_look(&realm, Dos, 1, 99).unwrap().is_none());
 }
 
 #[test]
