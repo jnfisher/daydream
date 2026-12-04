@@ -124,5 +124,7 @@ jobs:
         if: ${{ github.ref_type == 'tag' && !inputs.dry_run }}
         with:
           files: archives/*
+          body: |
+            **Getting started:** download the file for your system (Windows: `x86_64-pc-windows-msvc.zip`; Mac: `universal-apple-darwin`; Linux: `x86_64` or `aarch64`), unpack it and double-click `daydream`. A window shows that Daydream is running and the editor opens in your browser at http://127.0.0.1:7340/. Keep the window open while you edit; close it to stop Daydream. Windows' "Windows protected your PC": choose **More info**, then **Run anyway**. Mac: Control-click `daydream` and choose **Open** the first time. More in the README.
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

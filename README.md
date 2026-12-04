@@ -26,12 +26,30 @@ Release builds for Linux (x86_64 and aarch64), macOS (universal) and Windows are
 tag `vX.Y.Z` that matches the version in `Cargo.toml` builds them
 (`.github/workflows/release.yml`).
 
+**First run, no terminal needed.** Unpack the download and double-click `daydream`
+(`daydream.exe` on Windows). A window opens that says Daydream is running and gives its
+address, and the editor opens in your browser at <http://127.0.0.1:7340/>, with the game
+you had open last or the **Worlds** page to choose one. Keep that window open while you
+edit; close it (or press Ctrl+C in it) to stop Daydream. If Daydream cannot start, the
+window stays open with the reason until you press Enter. Double-clicking again while it
+runs just opens the browser to it. Starting `daydream` with no command in a terminal does
+the same; it is `daydream serve --open`.
+
+- Windows may show "Windows protected your PC" for a new download: choose **More info**,
+  then **Run anyway**.
+- macOS refuses an app from an unidentified developer the first time: Control-click
+  `daydream`, choose **Open**, then **Open** again (or run
+  `xattr -d com.apple.quarantine daydream` once in Terminal).
+- To use another address (port 7340 taken, say), set `DAYDREAM_LISTEN`, such as
+  `127.0.0.1:7341`. The other `DAYDREAM_*` settings below apply to a double-click too.
+
 ```sh
 # the stock 1.11p world (downloaded once from MBBSEmu and checked), or a realm's own files
 cargo run -p daydream -- convert --stock --realm ./realm
 cargo run -p daydream -- convert /path/to/realm/files --realm ./realm
 
 cargo run -p daydream -- serve ./realm          # then open http://127.0.0.1:7340/
+cargo run -p daydream -- serve --open           # the game open last, and open the browser
 cargo run -p daydream -- dump ./realm WCCITEMS  # every item as a JSON line
 ```
 
