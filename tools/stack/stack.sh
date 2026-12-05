@@ -23,6 +23,7 @@
 #   DAYDREAM_STACK_HOME       where everything lives (default ~/.local/share/daydream-stack)
 #   STACK_TELNET_PORT         silvermere's telnet port (2323)
 #   STACK_ADMIN_PORT          silvermere's admin API port (8081)
+#   STACK_WEB_PORT            silvermere's web pages and console (8088)
 #   STACK_DAYDREAM_PORT       Daydream's port (7350)
 #   STACK_USER, STACK_PASSWORD    the test account (tester, a random password)
 #   STACK_NAME, STACK_RACE, STACK_CLASS, STACK_LEVEL, STACK_GOLD   the character
@@ -70,6 +71,7 @@ SM=$HOME_DIR/silvermere
 DD=$HOME_DIR/daydream
 TELNET_PORT=${STACK_TELNET_PORT:-2323}
 ADMIN_PORT=${STACK_ADMIN_PORT:-8081}
+WEB_PORT=${STACK_WEB_PORT:-8088}
 DD_PORT=${STACK_DAYDREAM_PORT:-7350}
 USER_NAME=${STACK_USER:-tester}
 CHAR_NAME=${STACK_NAME:-Tester}
@@ -313,7 +315,7 @@ write_silvermere_config() {
 [server]
 telnet_bind = "127.0.0.1:$TELNET_PORT"
 admin_bind = "127.0.0.1:$ADMIN_PORT"
-web_bind = ""
+web_bind = "127.0.0.1:$WEB_PORT"
 TOML
         if [ -n "${STACK_ADMIN_SHA256:-}" ]; then
             cat <<TOML
@@ -516,7 +518,7 @@ up_silvermere() {
         die "something else answers on port $TELNET_PORT (STACK_TELNET_PORT picks another)"
     svc_active silvermere || svc_start silvermere
     wait_port "$TELNET_PORT" 60 || die "silvermere did not start; $(logs_cmd silvermere)"
-    note "silvermere: telnet 127.0.0.1:$TELNET_PORT"
+    note "silvermere: telnet 127.0.0.1:$TELNET_PORT, console http://127.0.0.1:$WEB_PORT/console"
 }
 
 # SIGTERM: silvermere saves every character, then exits.
@@ -656,8 +658,9 @@ connect() {
 # --- commands -----------------------------------------------------------------------------
 
 status() {
-    printf 'silvermere %s: %s, telnet 127.0.0.1:%s\n' "$(version_of "$SM")" \
-        "$(svc_active silvermere && echo running || echo stopped)" "$TELNET_PORT"
+    printf 'silvermere %s: %s, telnet 127.0.0.1:%s, console http://127.0.0.1:%s/console\n' \
+        "$(version_of "$SM")" "$(svc_active silvermere && echo running || echo stopped)" \
+        "$TELNET_PORT" "$WEB_PORT"
     printf 'daydream   %s: %s, http://127.0.0.1:%s/\n' "$(version_of "$DD")" \
         "$(svc_active daydream && echo running || echo stopped)" "$DD_PORT"
     printf 'syncterm   %s, entry %s\n' "$(syncterm_found && echo installed || echo 'not installed')" "$ENTRY"
@@ -676,7 +679,7 @@ init() {
 
     say "Settings ($CONF)"
     [ -n "${STACK_PASSWORD:-}" ] || save_setting STACK_PASSWORD "$(random_password)"
-    for k in STACK_USER STACK_NAME STACK_RACE STACK_CLASS STACK_LEVEL STACK_TELNET_PORT STACK_ADMIN_PORT STACK_DAYDREAM_PORT; do
+    for k in STACK_USER STACK_NAME STACK_RACE STACK_CLASS STACK_LEVEL STACK_TELNET_PORT STACK_ADMIN_PORT STACK_WEB_PORT STACK_DAYDREAM_PORT; do
         if [ -n "${!k:-}" ]; then save_setting "$k" "${!k}"; fi
     done
     note "test login: $USER_NAME / $STACK_PASSWORD"
