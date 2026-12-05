@@ -747,6 +747,9 @@ export const api = {
   /** The Monster Group/Index Changer: the monsters, then the rooms that spawn them, as one step. */
   moveIndexes: (changes: IndexChange[], dryRun: boolean, label?: string) =>
     call<Plans>('POST', '/api/tools/monster-indexes', { changes, dry_run: dryRun, label }, dryRun),
+  /** The experience every level takes, times `factor`: every class's and race's EXP %, as one step. */
+  expToLevel: (factor: number, dryRun: boolean, label?: string) =>
+    call<Plans>('POST', '/api/tools/exp-to-level', { factor, dry_run: dryRun, label }, dryRun),
   /** NMR's Database Importer: an export (`.mdb` or NMR's JSON) brought in, previewed or as one step. */
   importNmr: (file: Blob, options: ImportNmr, dryRun: boolean) =>
     call<{ dry_run: boolean; reports: Report[]; step?: number | null }>(

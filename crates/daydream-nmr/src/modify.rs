@@ -30,6 +30,11 @@ pub enum Op {
     /// The value times `value` percent.
     Percent,
     Set,
+    /// `(100 + value) × by − 100`: a percentage that adds to 100, such as a class's
+    /// `EXP %` (a level takes the base times `100 + race + class` percent), scaled as a
+    /// whole, so `× 0.5` halves what it stands for: 0 becomes −50, 50 becomes −25.
+    #[serde(rename = "over_100")]
+    Over100,
 }
 
 /// A comparison of the "only if" and limit boxes.
@@ -144,6 +149,7 @@ impl Modify {
             Op::Div => format!("{what} ÷ {} on {t}", n(v)),
             Op::Percent => format!("{what} to {}% on {t}", n(v)),
             Op::Set => format!("Set {what} to {} on {t}", n(v)),
+            Op::Over100 => format!("{what} (on top of 100) × {} on {t}", n(v)),
         };
         match &self.action {
             Action::Math {
@@ -318,6 +324,7 @@ fn math(value: f64, op: Op, by: f64, limit: Option<(Cmp, f64)>, (lo, hi): (f64, 
         Op::Div => value / by,
         Op::Percent => value * (by / 100.0),
         Op::Set => by,
+        Op::Over100 => (100.0 + value) * by - 100.0,
     };
     match limit {
         Some((Cmp::Le, cap)) if out > cap => out = cap,
@@ -854,6 +861,9 @@ mod tests {
         let int = (f64::from(i16::MIN), f64::from(i16::MAX));
         assert_eq!(math(10.0, Op::Add, 5.0, None, int), 15.0);
         assert_eq!(math(10.0, Op::Percent, 150.0, None, int), 15.0);
+        assert_eq!(math(0.0, Op::Over100, 0.5, None, int), -50.0);
+        assert_eq!(math(50.0, Op::Over100, 0.5, None, int), -25.0);
+        assert_eq!(math(-50.0, Op::Over100, 2.0, None, int), 0.0);
         // VB's Round: halves to even
         assert_eq!(math(5.0, Op::Div, 2.0, None, int), 2.0);
         assert_eq!(math(7.0, Op::Div, 2.0, None, int), 4.0);
