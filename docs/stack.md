@@ -65,7 +65,7 @@ Put them in `stack.env` or the environment, then run `init` (or `seed` for the c
 
 | Setting | Default |
 |---|---|
-| `STACK_TELNET_PORT`, `STACK_ADMIN_PORT`, `STACK_DAYDREAM_PORT` | 2323, 8081, 7350 |
+| `STACK_TELNET_PORT`, `STACK_ADMIN_PORT`, `STACK_WEB_PORT`, `STACK_DAYDREAM_PORT` | 2323, 8081, 8088 (silvermere's web pages and console), 7350 |
 | `STACK_USER`, `STACK_PASSWORD` | `tester`, a random password |
 | `STACK_NAME`, `STACK_RACE`, `STACK_CLASS`, `STACK_LEVEL`, `STACK_GOLD` | Tester, Dwarf (night vision), Warrior, 70, 500 (coins weigh, so more than the pack can take is refused) |
 | `STACK_ITEMS` | stock items separated by `;` (stormhammer, aegis shield, mithril chainmail hauberk, starsteel greathelm, ...) |
