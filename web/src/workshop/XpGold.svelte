@@ -19,6 +19,13 @@
     table: string;
     /** The run's action, given the factor. */
     action: (f: number) => Record<string, unknown>;
+    /** A second table the run needs. */
+    also?: string;
+    /** Its own run (Experience to level): the classes' and races' EXP % together, so the
+     * experience a level takes scales by the factor. The EXP % adds to 100 (a level takes the
+     * base times 100 + race + class percent), so multiplying the EXP % alone would barely move
+     * it, and a class at 0 not at all. */
+    whole?: boolean;
     /** What the toast calls the records. */
     one: string;
     many: string;
@@ -31,8 +38,7 @@
   const DIALS: Dial[] = [
     { id: 'monster-exp', name: 'Experience from monsters', about: 'Each monster’s Experience. It gives that times its Exp Multiplier.', table: 'Monsters', action: mul(['Experience']), one: 'monster', many: 'monsters' },
     { id: 'quest-exp', name: 'Experience from quests', about: 'Every addexp in the text block scripts: what quests, talk and room commands give.', table: 'Textblocks', action: script('addexp'), one: 'text block part', many: 'text block parts' },
-    { id: 'class-exp', name: 'Experience to level: classes', about: 'Each class’s EXP %. Higher means more experience to reach each level.', table: 'Classes', action: mul(['EXP %']), one: 'class', many: 'classes' },
-    { id: 'race-exp', name: 'Experience to level: races', about: 'Each race’s EXP %, which counts along with its class’s.', table: 'Races', action: mul(['EXP %']), one: 'race', many: 'races' },
+    { id: 'exp-to-level', name: 'Experience to level', about: 'What every level takes, for every class and race: ×0.5 halves it. Changes each class’s and race’s EXP %.', table: 'Classes', also: 'Races', action: () => ({}), whole: true, one: 'class and race', many: 'classes and races' },
     { id: 'monster-coins', name: 'Coins monsters carry', about: 'The runic, platinum, gold, silver and copper each monster drops.', table: 'Monsters', action: mul(COINS), one: 'monster', many: 'monsters' },
     { id: 'quest-coins', name: 'Coins from quests', about: 'Every givecoins in the text block scripts.', table: 'Textblocks', action: script('givecoins'), one: 'text block part', many: 'text block parts' },
     { id: 'item-cost', name: 'What items cost', about: 'Each item’s Cost, which shops sell it for (before their markup) and buy it back from.', table: 'Items', action: mul(['Cost']), one: 'item', many: 'items' },
@@ -45,7 +51,7 @@
   const d = $derived(DIALS.find((x) => x.id === dial) ?? DIALS[0]!);
   const has = (t: string) => app.tables.some((x) => x.name === t);
   const f = $derived(typeof factor === 'number' && Number.isFinite(factor) ? factor : NaN);
-  const blocked = $derived(!has(d.table) ? 'The world has no such table.' : !(f > 0) ? 'Give a factor above 0: 2 doubles, 0.5 halves.' : '');
+  const blocked = $derived(!has(d.table) || (d.also && !has(d.also)) ? 'The world has no such table.' : !(f > 0) ? 'Give a factor above 0: 2 doubles, 0.5 halves.' : '');
   const body = $derived({ table: d.table, action: d.action(f), range: null, only_if: [] });
   const label = $derived(`${d.name} × ${f}`);
 </script>
@@ -74,7 +80,7 @@
   </p>
 </div>
 
-<Run run={(dry) => api.modify(body, dry, label)} key={JSON.stringify(body)} {blocked} done={(n) => `${d.name}: scaled ×${f} on ${n.toLocaleString()} ${n === 1 ? d.one : d.many}.`} />
+<Run run={(dry) => (d.whole ? api.expToLevel(f, dry, label) : api.modify(body, dry, label))} key={JSON.stringify({ id: d.id, f, body })} {blocked} done={(n) => `${d.name}: scaled ×${f} on ${n.toLocaleString()} ${n === 1 ? d.one : d.many}.`} />
 
 <style>
   .ws-form { display: flex; flex-direction: column; gap: 12px; }

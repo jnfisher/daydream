@@ -13,6 +13,7 @@
 //! | `POST /api/map/set` | a [`Bulk`](daydream_nmr::map::Bulk) (`{map, rooms, values: [[column, value]], what}`) and `dry_run`; as `modify` |
 //! | `POST /api/tools/renumber` | a [`Renumber`](daydream_nmr::renumber::Renumber), `dry_run` and `label?`; `{dry_run, tables: [as modify, per table], step}` |
 //! | `POST /api/tools/monster-indexes` | `{changes: [`[`IndexChange`](daydream_nmr::presets::IndexChange)`], dry_run, label?}`: the monsters, then the rooms that spawn them; as `renumber` |
+//! | `POST /api/tools/exp-to-level` | `{factor, dry_run, label?}`: the experience every level takes, times `factor`, over Classes and Races; as `renumber` |
 //! | `POST /api/tools/write-dat` | `{wcc?, out?, backup, dry_run, force}`; `{files: [{stem, dest, action, records}], backup?}` |
 //!
 //! `options` is JSON: `tables` (names, or absent for all), `ranges` (`[{table, map?, from,
@@ -448,6 +449,54 @@ pub(crate) async fn monster_indexes(
                     changes: body.changes.clone(),
                 };
                 daydream_nmr::presets::plan(realm, &fix, layout).map_err(|e| bad(e.to_string()))
+            })
+            .collect()
+    })
+    .await
+}
+
+/// The body of `exp-to-level`.
+#[derive(Debug, Deserialize)]
+pub struct ExpToLevelJson {
+    factor: f64,
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default)]
+    label: Option<String>,
+}
+
+/// The experience every level takes, times `factor`, for every class and race together. A
+/// level takes the base times `100 + race EXP % + class EXP %` percent, so the percentages
+/// are not multiplied as they are: each class's is scaled on top of 100
+/// ([`Op::Over100`](daydream_nmr::modify::Op::Over100)) and each race's plainly, which
+/// scales their sum on top of 100 by `factor` for every pairing.
+pub(crate) async fn exp_to_level(
+    State(s): State<Arc<AppState>>,
+    Json(body): Json<ExpToLevelJson>,
+) -> Result<Json<Value>, ApiError> {
+    use daydream_nmr::modify::{Action, Modify, Op};
+    let factor = body.factor;
+    if !(factor.is_finite() && factor > 0.0) {
+        return Err(bad("the factor must be a number above 0"));
+    }
+    let label = label_or(body.label, || format!("Experience to level × {factor}"));
+    run_plans(s, body.dry_run, label, move |realm, layout| {
+        [("Classes", Op::Over100), ("Races", Op::Mul)]
+            .into_iter()
+            .map(|(table, op)| {
+                let m = Modify {
+                    table: table.into(),
+                    action: Action::Math {
+                        columns: vec!["EXP %".into()],
+                        op,
+                        value: factor,
+                        limit: None,
+                    },
+                    range: None,
+                    only: vec![],
+                    only_if: vec![],
+                };
+                daydream_nmr::modify::plan(realm, &m, layout).map_err(|e| bad(e.to_string()))
             })
             .collect()
     })

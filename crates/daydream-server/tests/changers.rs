@@ -137,3 +137,77 @@ async fn a_renumber_takes_the_name_it_is_given_in_the_history() {
     .await;
     assert_eq!(orc["values"]["Weapon Number"], 40, "{orc}");
 }
+
+#[tokio::test]
+async fn experience_to_level_scales_what_a_level_takes_for_every_class_and_race() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    empty_realm(dir);
+    add(
+        dir,
+        "Classes",
+        json!({"Number": 1, "Name": "Warrior", "EXP %": 0}),
+    )
+    .await;
+    add(
+        dir,
+        "Classes",
+        json!({"Number": 2, "Name": "Mage", "EXP %": 50}),
+    )
+    .await;
+    add(
+        dir,
+        "Races",
+        json!({"Number": 1, "Name": "Human", "EXP %": 0}),
+    )
+    .await;
+    add(
+        dir,
+        "Races",
+        json!({"Number": 2, "Name": "Elf", "EXP %": 40}),
+    )
+    .await;
+
+    let (status, out) = send(
+        dir,
+        "POST",
+        "/api/tools/exp-to-level",
+        Some(json!({"factor": 0.5})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        tables(&out),
+        [(json!("Classes"), json!(2)), (json!("Races"), json!(1))]
+    );
+    let history = get(dir, "/api/history").await;
+    assert_eq!(
+        history["steps"][0]["label"], "Experience to level × 0.5",
+        "{history}"
+    );
+    let exp = |table: &'static str, n: i64| async move {
+        get(
+            dir,
+            &format!("/api/tables/{table}/row?key={}", key(json!([n]))),
+        )
+        .await["values"]["EXP %"]
+            .as_i64()
+            .unwrap()
+    };
+    // a level takes the base times 100 + race + class percent: every pairing halves
+    let (warrior, mage) = (exp("Classes", 1).await, exp("Classes", 2).await);
+    let (human, elf) = (exp("Races", 1).await, exp("Races", 2).await);
+    assert_eq!((warrior, mage, human, elf), (-50, -25, 0, 20));
+    for (c, r, was) in [(warrior, human, 100), (mage, elf, 190), (warrior, elf, 140)] {
+        assert_eq!(2 * (100 + c + r), was);
+    }
+
+    let (status, _) = send(
+        dir,
+        "POST",
+        "/api/tools/exp-to-level",
+        Some(json!({"factor": 0, "dry_run": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
