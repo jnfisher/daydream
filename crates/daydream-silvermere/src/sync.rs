@@ -11,12 +11,15 @@
 use std::collections::{BTreeMap, HashMap};
 
 use daydream_store::{Realm, WbtrvDb};
+use daydream_types::ids::AccountId;
 use daydream_types::records::{
-    Action, Class, Item, KnownMonster, LayoutSet, Message, Race, Room, Shop, Spell, TextBlock,
+    Action, Character, Class, Item, KnownMonster, LayoutSet, Message, Race, Room, Shop, Spell,
+    TextBlock,
 };
 use daydream_wcc::decode::{
     self, ActionRecord, ClassRecord, DecodeError, ItemRecord, LegacyClock, MonsterRecord,
-    MudmsgRecord, RaceRecord, Record, RoomRecord, ShopRecord, SpellRecord, TextblkRecord,
+    MudmsgRecord, PlayerRecord, RaceRecord, Record, RoomRecord, ShopRecord, SpellRecord,
+    TextblkRecord,
 };
 use daydream_wcc::tables::Table;
 use jiff::tz::TimeZone;
@@ -419,6 +422,60 @@ impl Kind for Actions {
         (
             "DELETE FROM actions WHERE name = $1".into(),
             vec![KeyArg::Text(row.name.clone())],
+        )
+    }
+}
+
+/// Characters (WCCUSERS): read back into a realm, never exported. A character's key is its
+/// userid, which silvermere matches in any case.
+pub(crate) struct Users;
+impl Kind for Users {
+    const NAME: &'static str = "characters";
+    const TABLE: Table = Table::Users;
+    type Row = Character;
+    type Rec = PlayerRecord;
+    fn key(row: &Character) -> String {
+        row.userid.to_lowercase()
+    }
+    fn to_row(r: &PlayerRecord, ctx: &Ctx) -> std::result::Result<Character, DecodeError> {
+        decode::to_character(r, &ctx.clock)
+    }
+    fn apply(r: &mut PlayerRecord, new: &Character, old: &Character, ctx: &Ctx) {
+        rec::apply_character(r, new, old, &ctx.clock.tz)
+    }
+    async fn all(db: &Db) -> DbResult<Vec<Character>> {
+        Ok(db
+            .characters()
+            .all()
+            .await?
+            .into_iter()
+            .map(|r| r.character)
+            .collect())
+    }
+    /// Only ever into the scratch database ([`as_stored`]): each character with an account
+    /// of its own, named by its userid.
+    async fn put_many(db: &Db, rows: &[Character], _state: StateWrite) -> DbResult<()> {
+        let mut tx = db.pool().begin().await?;
+        for c in rows {
+            let account: i64 = sqlx::query_scalar(
+                "INSERT INTO accounts (username, password_hash, created) \
+                 VALUES ($1, '', '1970-01-01T00:00:00Z') RETURNING id",
+            )
+            .bind(&c.userid)
+            .fetch_one(&mut *tx)
+            .await?;
+            crate::db::repo::characters::insert(&mut tx, AccountId(account), c).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+    fn delete(row: &Character) -> (String, Vec<KeyArg>) {
+        // the account goes, and its character and the character's rows with it
+        (
+            "DELETE FROM accounts WHERE id IN \
+             (SELECT account_id FROM characters WHERE userid = $1)"
+                .into(),
+            vec![KeyArg::Text(row.userid.clone())],
         )
     }
 }

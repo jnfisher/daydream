@@ -9,12 +9,13 @@
 //! base bytes exactly, and an unchanged row gives back its base record byte for byte.
 
 use daydream_types::records::{
-    AbilitySlot, Action, Class, Item, KnownMonster, Message, Race, Room, Shop, Spell, TextBlock,
+    AbilitySlot, Action, Character, Class, Item, KnownMonster, Message, Race, Room, Shop, Spell,
+    TextBlock,
 };
 use daydream_wcc::decode::textblk::TEXT_SHIFT;
 use daydream_wcc::decode::{
-    ActionRecord, ClassRecord, ItemRecord, MonsterRecord, MudmsgRecord, RaceRecord, RoomRecord,
-    ShopRecord, SpellRecord, Text, TextblkRecord,
+    ActionRecord, ClassRecord, ItemRecord, MonsterRecord, MudmsgRecord, PlayerRecord, RaceRecord,
+    RoomRecord, ShopRecord, SpellRecord, Text, TextblkRecord,
 };
 use jiff::tz::TimeZone;
 
@@ -405,6 +406,179 @@ pub fn apply_action(r: &mut ActionRecord, new: &Action, old: &Action) {
     text(&mut r.name, &new.name, &old.name);
     texts(&mut r.texts, &new.texts, &old.texts);
     put!(r.targets, new.targets, old.targets, |t| t.bits() as i16);
+}
+
+/// A character, the `player` record (WCCUSERS). Its session-only members (`leader`,
+/// `group`, `scanpos`) and the `unk_*` spans keep their base bytes; the two dates keep
+/// their DOS date (the record holds no time).
+pub fn apply_character(r: &mut PlayerRecord, new: &Character, old: &Character, tz: &TimeZone) {
+    text(&mut r.userid, &new.userid, &old.userid);
+    text(&mut r.firstname, &new.firstname, &old.firstname);
+    text(&mut r.lastname, &new.lastname, &old.lastname);
+    put!(r.exp, new.exp, old.exp);
+    for i in 0..r.spells.len() {
+        put!(r.spells[i], new.spells[i].0, old.spells[i].0, |s| s as u16);
+        put!(r.spellvals[i], new.spellvals[i], old.spellvals[i]);
+        put!(r.spellrnds[i], new.spellrnds[i], old.spellrnds[i]);
+    }
+    text(&mut r.title, &new.title, &old.title);
+    put!(r.race, new.race.0, old.race.0);
+    put!(r.class, new.class.0, old.class.0);
+    put!(r.level, new.level, old.level);
+    put!(r.basint, new.basint, old.basint);
+    put!(r.baswil, new.baswil, old.baswil);
+    put!(r.basstr, new.basstr, old.basstr);
+    put!(r.bashea, new.bashea, old.bashea);
+    put!(r.basagi, new.basagi, old.basagi);
+    put!(r.bascha, new.bascha, old.bascha);
+    put!(r.intel, new.intel, old.intel);
+    put!(r.wil, new.wil, old.wil);
+    put!(r.str, new.str, old.str);
+    put!(r.hea, new.hea, old.hea);
+    put!(r.agi, new.agi, old.agi);
+    put!(r.cha, new.cha, old.cha);
+    put!(r.maxhp, new.maxhp, old.maxhp);
+    put!(r.hp, new.hp, old.hp);
+    put!(r.maxwgt, new.maxwgt, old.maxwgt);
+    put!(r.wgt, new.wgt, old.wgt);
+    put!(r.maxenergy, new.maxenergy, old.maxenergy);
+    put!(r.energy, new.energy, old.energy);
+    put!(r.poison, new.poison, old.poison);
+    put!(r.maxmr, new.maxmr, old.maxmr);
+    put!(r.mr, new.mr, old.mr);
+    put!(r.map, new.map.0, old.map.0, |m| m as i32);
+    put!(r.room, new.room.0, old.room.0, |m| m as i32);
+    put!(r.light, new.light, old.light);
+    put!(r.hunger, new.hunger, old.hunger);
+    put!(r.thirst, new.thirst, old.thirst);
+    put!(r.ninvslots, new.ninvslots, old.ninvslots);
+    for i in 0..r.items.len() {
+        put!(r.items[i], new.items[i].0, old.items[i].0);
+        put!(r.itemuses[i], new.itemuses[i], old.itemuses[i]);
+    }
+    put!(r.nkeyslots, new.nkeyslots, old.nkeyslots);
+    for i in 0..r.keys.len() {
+        put!(r.keys[i], new.keys[i].0, old.keys[i].0);
+        put!(r.keyuses[i], new.keyuses[i], old.keyuses[i]);
+    }
+    put!(r.qflags2, new.qflags2, old.qflags2);
+    put!(r.hpbonus, new.hpbonus, old.hpbonus);
+    put!(r.manabonus, new.manabonus, old.manabonus);
+    put!(r.expbil, new.expbil, old.expbil);
+    put!(r.exprem, new.exprem, old.exprem);
+    put!(r.nspellslots, new.nspellslots, old.nspellslots);
+    for i in 0..r.spellbook.len() {
+        put!(r.spellbook[i], new.spellbook[i].0, old.spellbook[i].0);
+    }
+    put!(r.evil, new.evil, old.evil);
+    put!(r.lawful, new.lawful, old.lawful);
+    for i in 0..r.trailmaps.len() {
+        put!(
+            r.trailmaps[i],
+            new.trailmaps[i].0,
+            old.trailmaps[i].0,
+            |m| m as i32
+        );
+        put!(
+            r.trailrooms[i],
+            new.trailrooms[i].0,
+            old.trailrooms[i].0,
+            |m| m as i32
+        );
+    }
+    put!(r.verbose, new.verbose, old.verbose);
+    put!(r.bchannel, new.bchannel, old.bchannel);
+    put!(r.fasttalk, new.fasttalk, old.fasttalk);
+    put!(r.statline, new.statline, old.statline, |s| s.code() as u8);
+    put!(r.hidden, new.hidden, old.hidden);
+    put!(r.perception, new.perception, old.perception);
+    put!(r.stealth, new.stealth, old.stealth);
+    put!(r.martial, new.martial, old.martial);
+    put!(r.thievery, new.thievery, old.thievery);
+    put!(r.maxmana, new.maxmana, old.maxmana);
+    put!(r.mana, new.mana, old.mana);
+    put!(r.spellcast, new.spellcast, old.spellcast);
+    put!(r.traps, new.traps, old.traps);
+    put!(r.disarm, new.disarm, old.disarm);
+    put!(r.picklocks, new.picklocks, old.picklocks);
+    put!(r.tracking, new.tracking, old.tracking);
+    put!(r.runic, new.coins.runic, old.coins.runic);
+    put!(r.platinum, new.coins.platinum, old.coins.platinum);
+    put!(r.gold, new.coins.gold, old.coins.gold);
+    put!(r.silver, new.coins.silver, old.coins.silver);
+    put!(r.copper, new.coins.copper, old.coins.copper);
+    put!(r.weapon, new.weapon.0, old.weapon.0);
+    for i in 0..r.worn.len() {
+        put!(r.worn[i], new.worn[i].0, old.worn[i].0);
+        put!(r.wornuses[i], new.wornuses[i], old.wornuses[i]);
+    }
+    put!(r.autoengage, new.autoengage, old.autoengage);
+    put!(r.lives, new.lives, old.lives);
+    put!(r.aided, new.aided, old.aided);
+    put!(r.rank, new.rank, old.rank);
+    put!(r.lighttime, new.lighttime, old.lighttime);
+    put!(r.readied, new.readied, old.readied);
+    put!(r.delay, new.delay, old.delay);
+    put!(r.roomlight, new.roomlight, old.roomlight);
+    text(&mut r.gang, &new.gang, &old.gang);
+    put!(r.hairlen, new.hairlen, old.hairlen);
+    put!(r.haircol, new.haircol, old.haircol);
+    put!(r.eyecol, new.eyecol, old.eyecol);
+    put!(r.paging, new.paging, old.paging);
+    put!(r.cp, new.cp, old.cp);
+    text(&mut r.suicpw, &new.suicpw, &old.suicpw);
+    put!(r.attackers, new.attackers, old.attackers);
+    put!(r.status, new.status, old.status, |s| s.bits());
+    put!(r.movedir, new.movedir, old.movedir);
+    put!(r.dragging, new.dragging, old.dragging);
+    put!(r.totalcp, new.totalcp, old.totalcp);
+    put!(r.immortal, new.immortal, old.immortal);
+    put!(r.pagecnt, new.pagecnt, old.pagecnt);
+    put!(r.pagemax, new.pagemax, old.pagemax);
+    put!(r.settings, new.settings, old.settings, |s| s.bits());
+    put!(r.gossmax, new.gossmax, old.gossmax);
+    put!(r.auctmax, new.auctmax, old.auctmax);
+    put!(r.gosscnt, new.gosscnt, old.gosscnt);
+    put!(r.auctcnt, new.auctcnt, old.auctcnt);
+    put!(r.sesstime, new.sesstime, old.sesstime, |s| s as i16);
+    put!(r.encumpct, new.encumpct, old.encumpct);
+    put!(r.avbonus, new.avbonus, old.avbonus);
+    put!(r.acbonus, new.acbonus, old.acbonus);
+    put!(r.dmgbonus, new.dmgbonus, old.dmgbonus);
+    put!(r.mabase, new.mabase, old.mabase);
+    put!(r.arenahp, new.arenahp, old.arenahp);
+    put!(r.qflags, new.qflags, old.qflags);
+    put!(r.version, new.version, old.version);
+    put!(r.msglevel, new.msglevel, old.msglevel, |m| m.code() as u8);
+    put!(r.pvpcnt, new.pvpcnt, old.pvpcnt);
+    put!(r.randomhp, new.randomhp, old.randomhp);
+    abilities(&mut r.abils, &mut r.abilvals, &new.abils, &old.abils);
+    put!(r.resttick, new.resttick, old.resttick);
+    put!(r.critbonus, new.critbonus, old.critbonus);
+    put!(r.drbonus, new.drbonus, old.drbonus);
+    put!(r.drpct, new.drpct, old.drpct);
+    put!(r.energyuse, new.energyuse, old.energyuse);
+    put!(r.shield, new.shield, old.shield);
+    put!(r.defmod, new.defmod, old.defmod);
+    put!(r.lifemins, new.lifemins, old.lifemins);
+    put!(r.moves, new.moves, old.moves);
+    if new.lastdate != old.lastdate {
+        r.lastdate = unix_to_dos(new.lastdate, tz).0;
+    }
+    put!(r.status2, new.status2, old.status2, |s| s.bits());
+    put!(r.palette, new.palette, old.palette);
+    if new.deathdate != old.deathdate {
+        r.deathdate = unix_to_dos(new.deathdate, tz).0;
+    }
+    put!(r.flags, new.flags, old.flags, |f| f.bits());
+    put!(r.sex, new.sex, old.sex);
+    put!(r.healrate, new.healrate, old.healrate);
+    put!(r.manarate, new.manarate, old.manarate);
+    put!(r.racechg, new.racechg, old.racechg);
+    put!(r.lastmon, new.lastmon, old.lastmon);
+    put!(r.lastmoncnt, new.lastmoncnt, old.lastmoncnt);
+    put!(r.pvptimer, new.pvptimer, old.pvptimer);
+    put!(r.medtick, new.medtick, old.medtick);
 }
 
 /// A text block part. The stored text is variable length: when the text changed, the

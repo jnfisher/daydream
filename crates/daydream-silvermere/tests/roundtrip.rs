@@ -477,7 +477,8 @@ async fn an_export_counts_only_what_changed() {
     }
 }
 
-/// A running silvermere holds the writer guard: nothing is read or written.
+/// A running silvermere holds the writer guard: nothing is written, and on PostgreSQL
+/// nothing is read (a SQLite file is read from a copy, `users.rs`).
 #[tokio::test]
 async fn a_running_silvermere_is_left_alone() {
     for pg in backends() {
@@ -500,10 +501,13 @@ async fn a_running_silvermere_is_left_alone() {
             .await
             .unwrap_err();
         assert!(matches!(e, Error::Running { .. }), "{e}");
-        let e = import(&realm, &url, &ImportOptions::default())
-            .await
-            .unwrap_err();
-        assert!(matches!(e, Error::Running { .. }), "{e}");
+        let read = import(&realm, &url, &ImportOptions::default()).await;
+        if pg {
+            let e = read.unwrap_err();
+            assert!(matches!(e, Error::Running { .. }), "{e}");
+        } else {
+            read.unwrap();
+        }
         assert!(info(&url).await.unwrap().running.is_some());
         held.release().await;
         import(&realm, &url, &ImportOptions::default())

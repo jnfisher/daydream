@@ -263,7 +263,8 @@ enum Command {
     },
     /// Rewrite REALM's world from a silvermere database: each record becomes silvermere's
     /// row, rebuilt over the bytes it was exported from, so an unchanged world comes back
-    /// byte for byte. Stop silvermere and the realm first.
+    /// byte for byte. Stop the realm first; a running silvermere is read from a copy of its
+    /// SQLite file (on PostgreSQL, stop it first).
     SilvermereImport {
         /// The realm directory.
         realm: PathBuf,
@@ -279,6 +280,10 @@ enum Command {
         /// The time zone the realm's dates are in.
         #[arg(long, default_value = "UTC")]
         legacy_tz: String,
+        /// Read silvermere's characters into the realm's users too; by default the users
+        /// are left as they are.
+        #[arg(long)]
+        users: bool,
     },
     /// Show what a silvermere database holds and whether silvermere is running on it.
     SilvermereInfo {
@@ -673,11 +678,13 @@ fn run(command: Command) -> anyhow::Result<()> {
             keep_extra,
             dry_run,
             legacy_tz,
+            users,
         } => {
             let opts = daydream_silvermere::ImportOptions {
                 delete: !keep_extra,
                 dry_run,
                 legacy_tz: time_zone(&legacy_tz)?,
+                users,
             };
             silvermere_import(&realm, &database, &opts)
         }

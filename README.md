@@ -73,8 +73,11 @@ Pictures, Movies and Music, so macOS does not ask whether Daydream may read them
 
 A folder or database Daydream did not find can be typed on the Worlds page. Working copies are
 kept in `DAYDREAM_HOME` (else `%LOCALAPPDATA%\daydream`, or `~/.local/share/daydream`),
-one per game; **Read again** replaces one with the game as it is now, keeping the old copy
-beside it as `.previous`. `daydream games` lists what the Worlds page would show.
+one per game; **Read again** (on the Worlds page, or **Read the game again** in the world
+menu at the top) replaces one with the game as it is now, keeping the old copy beside it as
+`.previous`. A silvermere game's working copy brings its players into the users, and can be
+read again while silvermere runs on a SQLite file (Daydream reads a copy of it taken in one
+go; on PostgreSQL, stop it first). `daydream games` lists what the Worlds page would show.
 
 **Stop the game to write into it, not to edit.** Edits go into the working copy while the
 game runs; only writing back into its world files needs it stopped (publishing through the
@@ -574,11 +577,13 @@ cargo run -p daydream -- update-file ./realm --full   # or --blank
 ```
 
 To and from a [silvermere](https://github.com/jnfisher/silvermere) server's database (its
-SQLite file or PostgreSQL), straight into its tables while it is stopped:
+SQLite file or PostgreSQL), straight into its tables:
 `silvermere-export` writes the realm's world (rooms, items, monsters, spells, classes, races,
 shops, messages, text blocks, actions) as `silvermere import` would, and `silvermere-import`
-reads it back. Player tables are not touched. Daydream takes silvermere's own writer lock, so
-both refuse while `silvermere serve` runs. The export also keeps each record's bytes in a
+reads it back, with `--users` its characters into the realm's users too (players are never
+exported). Daydream takes silvermere's own writer lock, so the export refuses while
+`silvermere serve` runs; the import reads a running silvermere's SQLite file from a copy taken
+in one go, and refuses only on PostgreSQL. The export also keeps each record's bytes in a
 table of its own (`daydream_records`, which silvermere ignores), so an unchanged world comes
 back byte for byte and an edit made in silvermere changes only the bytes it stores. Live
 state silvermere already has (floors, shop stock, kills) is kept unless given

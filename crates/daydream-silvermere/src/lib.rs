@@ -8,9 +8,11 @@
 //!
 //! - **The writer lock.** silvermere's `serve` holds a single-writer guard for as long as it
 //!   runs: an exclusive lock on `<database>.lock` beside a SQLite file, or a PostgreSQL
-//!   advisory lock. Both directions take the same guard first and refuse while it is held, so
-//!   Daydream never writes under a running server or reads a world it is still changing.
-//!   The one exception is [`export_held`]: silvermere 1.0.5 and later hold their own writes
+//!   advisory lock. Both directions take the same guard first, so Daydream never writes
+//!   under a running server or reads a world it is still changing. While it is held, an
+//!   export refuses, and an import of a SQLite file reads a copy taken in one read
+//!   (`VACUUM INTO`, as [`backup_sqlite`]) instead; a PostgreSQL one refuses. The one export
+//!   that goes ahead is [`export_held`]: silvermere 1.0.5 and later hold their own writes
 //!   for an editor (`POST /v1/world-hold`), and that hold stands in for the guard while it
 //!   lasts; the caller takes it, writes, and has silvermere reload the world.
 //! - **The schema.** silvermere 1.0.1's migrations are copied here ([`db`]); an empty
@@ -19,8 +21,9 @@
 //! - **The tables.** The world content: rooms, items, known monsters, spells, classes, races,
 //!   shops, messages, text blocks and actions, written as `silvermere import` writes them,
 //!   with their live state (room floors, shop stock, monster kills, items in play) kept or
-//!   reset ([`State`]). Players, gangs, bank books, active monsters and help topics are not
-//!   touched.
+//!   reset ([`State`]). Players are read back into a realm when asked
+//!   ([`ImportOptions::users`]) and never exported; gangs, bank books, active monsters and
+//!   help topics are not touched.
 //! - **Lossless.** silvermere's rows do not hold every byte of a record, so an export also
 //!   keeps the records' bytes in a table of Daydream's own ([`raw`]), and an import rebuilds
 //!   each record over them ([`records`]): a realm that goes out and comes back unchanged
@@ -52,6 +55,7 @@ pub use sync::{State, TableReport};
 use db::{TryAcquire, WriterGuard};
 use sync::{
     Actions, Classes, Ctx, Items, Messages, Monsters, Races, Rooms, Shops, Spells, TextBlocks,
+    Users,
 };
 
 /// What went wrong.
@@ -128,6 +132,10 @@ pub struct ImportOptions {
     pub dry_run: bool,
     /// The zone the realm's dates are in.
     pub legacy_tz: TimeZone,
+    /// Read silvermere's characters into the realm's users too (WCCUSERS). Off, the realm's
+    /// users are left as they are: an export never writes them, so a realm's own users
+    /// would otherwise be deleted.
+    pub users: bool,
 }
 
 impl Default for ImportOptions {
@@ -136,6 +144,7 @@ impl Default for ImportOptions {
             delete: true,
             dry_run: false,
             legacy_tz: TimeZone::UTC,
+            users: false,
         }
     }
 }
@@ -405,11 +414,37 @@ async fn export_tables(realm: &Realm, db: &Db, opts: &ExportOptions) -> Result<V
 }
 
 /// Rewrites `realm`'s world from silvermere's database at `url`: each realm record becomes
-/// silvermere's row, rebuilt over the bytes it was exported from (see the crate docs).
-/// silvermere must be stopped. Stop the realm too.
+/// silvermere's row, rebuilt over the bytes it was exported from (see the crate docs). With
+/// silvermere running on a SQLite file, it is read from a copy taken in one read; on
+/// PostgreSQL silvermere must be stopped. Stop the realm too.
 pub async fn import(realm: &Realm, url: &str, opts: &ImportOptions) -> Result<Vec<TableReport>> {
-    let opened = open(url, false).await?;
-    let db = &opened.db;
+    let shown = redact_url(url);
+    Dialect::from_url(url)?;
+    check_sqlite_file(url, false)?;
+    match WriterGuard::try_acquire(url).await? {
+        TryAcquire::Taken(guard) => {
+            let db = Db::connect(url).await?;
+            check_schema(&db, &shown, false).await?;
+            let tables = import_tables(realm, &db, opts).await?;
+            guard.release().await;
+            Ok(tables)
+        }
+        TryAcquire::Held(holder) => {
+            if sqlite_path(url).is_none() {
+                return Err(Error::Running { url: shown, holder });
+            }
+            let dir = tempfile::tempdir().map_err(|e| Error::Record(e.to_string()))?;
+            let copy = dir.path().join("silvermere.db");
+            backup_sqlite(url, &copy).await?;
+            let db = Db::connect(&database_url(&copy.display().to_string())).await?;
+            check_schema(&db, &shown, false).await?;
+            import_tables(realm, &db, opts).await
+        }
+    }
+}
+
+/// The import from an open database.
+async fn import_tables(realm: &Realm, db: &Db, opts: &ImportOptions) -> Result<Vec<TableReport>> {
     let scratch = Db::connect("sqlite::memory:").await?;
     scratch.migrate().await?;
     let ctx = Ctx::new(layout_of_realm(realm), opts.legacy_tz.clone());
@@ -431,6 +466,9 @@ pub async fn import(realm: &Realm, url: &str, opts: &ImportOptions) -> Result<Ve
     table!(Messages);
     table!(TextBlocks);
     table!(Actions);
+    if opts.users {
+        table!(Users);
+    }
     scratch.close().await;
     db.close().await;
     Ok(out)
