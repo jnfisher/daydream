@@ -245,6 +245,8 @@ fn a_map_view_has_its_rooms_exits_and_the_maps() {
             ("Room Number", l(2)),
             ("Name", t("Road")),
             ("Exit 1", l(1)),
+            ("Desc 1", t("A dusty road.")),
+            ("Desc 2", t("Carts pass.  ")),
         ],
         vec![
             ("Map Number", l(3)),
@@ -255,6 +257,9 @@ fn a_map_view_has_its_rooms_exits_and_the_maps() {
             ("Map Number", l(1)),
             ("Room Number", l(3)),
             ("Name", t("Road")),
+            ("Desc 0", t("  ")),
+            ("Desc 1", t("A dusty road.")),
+            ("Desc 2", t("Carts pass.")),
         ],
     ];
     let refs: Vec<&[(&str, Value)]> = rows.iter().map(|r| r.as_slice()).collect();
@@ -293,6 +298,15 @@ fn a_map_view_has_its_rooms_exits_and_the_maps() {
         .map(|l| (l.from, l.to, l.exits, l.room, l.to_room))
         .collect();
     assert_eq!(links, [(1, 3, 1, 1, 9)]);
+    // the two roads read the same, whatever blank lines and spaces end them; the square has none
+    let looks: Vec<_> = view.rooms.iter().map(|r| r.look).collect();
+    assert_eq!(looks, [None, Some(0), Some(0)]);
+    assert_eq!(view.looks.len(), 1);
+    let road = &view.looks[0];
+    assert_eq!(
+        (road.first.as_str(), road.name.as_str(), road.rooms),
+        ("A dusty road.", "Road", 2)
+    );
     assert!(map_view(&realm, Dos, 7).unwrap().rooms.is_empty());
 }
 

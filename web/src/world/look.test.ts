@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contrast, exitLook, luminance, MAP_STYLES, mix, palette, styleFrom, swatch, tintOf } from './look.ts';
+import { contrast, exitLook, lookLabels, luminance, MAP_STYLES, mix, palette, styleFrom, swatch, tintOf } from './look.ts';
 import type { MapExit, MapRoom } from './model.ts';
 
 /** Every map style but the theme's, which reads the page's colours. */
@@ -62,6 +62,26 @@ test("areas, light and edits take each style's own colours", () => {
     assert.equal(tintOf(room([]), 'edits', p, 'other', true).colour, p.warm);
     assert.equal(tintOf(room([], { light: -300 }), 'light', p, 'other', false).colour, mix(p.plain, p.deep, 0.85));
   }
+});
+
+test('rooms that read the same share a colour; a description of its own and none are plain', () => {
+  const p = palette('daydream');
+  const read = [
+    { first: 'A dusty road winds between the hedges of the old farms to the east.', name: 'Farm Road' },
+    { first: 'A quiet glade.', name: '' },
+    { first: 'A cellar.', name: 'Cellar' },
+  ];
+  const looks = lookLabels(read).map((label, i) => ({ label, rooms: [3, 2, 1][i]! }));
+  const road = tintOf(room([], { look: 0 }), 'looks', p, 'other', false, looks);
+  assert.equal(road.key, 'd0');
+  assert.equal(road.colour, p.swatches[0]);
+  assert.ok(road.label.startsWith('Farm Road: A dusty road') && road.label.endsWith('…') && road.label.length <= 48, road.label);
+  assert.equal(tintOf(room([], { look: 1 }), 'looks', p, 'other', false, looks).label, 'A quiet glade.');
+  assert.notEqual(tintOf(room([], { look: 1 }), 'looks', p, 'other', false, looks).colour, road.colour);
+  assert.equal(tintOf(room([], { look: 2 }), 'looks', p, 'other', false, looks).key, 'own');
+  assert.equal(tintOf(room([]), 'looks', p, 'other', false, looks).key, 'none');
+  // two that would read the same are told apart
+  assert.deepEqual(lookLabels([read[2]!, read[2]!]), ['Cellar: A cellar.', 'Cellar: A cellar. (2)']);
 });
 
 test('actions and remote actions have a colour of their own, apart from text', () => {
