@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:smoke": "playwright test tests/harness.spec.ts tests/library.spec.ts tests/places.spec.ts tests/looks.spec.ts tests/story.spec.ts tests/lab.spec.ts",
     "test:headed": "playwright test --headed",
     "report": "playwright show-report"
   },

@@ -273,7 +273,7 @@ test.describe('opening and switching', () => {
   });
 
   test('a running game shows running, on its card and in the top bar', async ({ page, api, world }) => {
-    test.skip(process.platform === 'win32', 'the stand-in game is a copy of sleep');
+    test.skip(process.platform === 'win32', 'the stand-in game is a shell script');
     const wg = path.join(world.games, 'WGSERV');
     const worlds = new Worlds(page);
     await worlds.goto();
@@ -305,7 +305,7 @@ test.describe('opening and switching', () => {
     await expect.poll(async () => (await api.get('/api/games/status?id=current')).running).toBe(false);
   });
   test('MBBSEmu running on its folder shows running; one elsewhere only warns', async ({ page, api, world }) => {
-    test.skip(process.platform === 'win32', 'the stand-in game is a copy of sleep');
+    test.skip(process.platform === 'win32', 'the stand-in game is a shell script');
     const emu = path.join(world.games, 'MBBSEmu');
     const other = path.join(world.dir, 'another-bbs');
     fs.mkdirSync(other);
