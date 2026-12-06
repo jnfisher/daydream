@@ -770,12 +770,12 @@ async fn a_silvermere_database_opens_into_a_working_copy() {
     assert_eq!(status, StatusCode::OK, "{res}");
 
     // with silvermere itself serving the database (SILVERMERE_BIN: CI keeps the release),
-    // the picker sees it run, and neither a refresh nor the card's export goes under it
+    // the picker sees it run; a refresh reads a copy of its database, and the card's export
+    // does not go under it
     if let Some(bin) = &silvermere_bin() {
         let serving = serve(bin, &url);
         let (_, st) = call(&app, "GET", "/api/games/status?id=current", None, None).await;
         assert_eq!(st["running"], true, "{st}");
-        // reading it again would read a world silvermere is changing
         let (status, body) = call(
             &app,
             "POST",
@@ -784,11 +784,18 @@ async fn a_silvermere_database_opens_into_a_working_copy() {
             None,
         )
         .await;
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
-        assert!(
-            body["error"].as_str().unwrap().contains("Stop it first"),
-            "{body}"
-        );
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let copy = PathBuf::from(body["current"]["realm_dir"].as_str().unwrap());
+        // tables play does not change (rooms and items carry live state)
+        for stem in ["WCCTEXT", "WCCMSG"] {
+            let n = |dir: &Path| {
+                WbtrvDb::open_read_only(&dir.join(format!("{stem}.db")))
+                    .unwrap()
+                    .records()
+                    .unwrap()
+            };
+            assert_eq!(n(&copy), n(&src), "{stem}");
+        }
         let (status, res) = call(
             &app,
             "POST",

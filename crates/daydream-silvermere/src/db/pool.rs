@@ -9,6 +9,7 @@ use sqlx::any::AnyPoolOptions;
 
 use crate::db::Result;
 use crate::db::dialect::Dialect;
+use crate::db::repo::characters::Characters;
 use crate::db::repo::classes::Classes;
 use crate::db::repo::items::Items;
 use crate::db::repo::messages::Messages;
@@ -111,6 +112,10 @@ impl Db {
     /// Spells.
     pub fn spells(&self) -> Spells<'_> {
         Spells::new(self)
+    }
+    /// Characters (WCCUSERS): read by Daydream, never written.
+    pub fn characters(&self) -> Characters<'_> {
+        Characters::new(self)
     }
     /// Classes.
     pub fn classes(&self) -> Classes<'_> {

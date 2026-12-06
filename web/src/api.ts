@@ -772,7 +772,7 @@ export const api = {
   silvermereExport: (body: { database: string | null; reset_state: boolean; keep_extra: boolean; no_raw: boolean }, dryRun: boolean) =>
     call<{ dry_run: boolean; tables: SilvermereTable[] }>('POST', '/api/silvermere/export', { ...body, dry_run: dryRun }, dryRun),
   /** Rewrites the world from a silvermere database, previewed or as one step. */
-  silvermereImport: (body: { database: string | null; keep_extra: boolean }, dryRun: boolean) =>
+  silvermereImport: (body: { database: string | null; keep_extra: boolean; users: boolean }, dryRun: boolean) =>
     call<{ dry_run: boolean; tables: SilvermereTable[]; step?: number | null }>('POST', '/api/silvermere/import', { ...body, dry_run: dryRun }, dryRun),
   mmeInfo: () => call<MmeInfo>('GET', '/api/mme'),
   /** The MME export's tables and how many rows each would hold; the world is only read. */
