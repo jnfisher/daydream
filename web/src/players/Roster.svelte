@@ -18,6 +18,7 @@
   import type { ListRow } from '../library/list';
   import { nameOf } from '../library/names.svelte';
   import Mascot from '../shell/Mascot.svelte';
+  import ReadAgain from '../shell/ReadAgain.svelte';
   import { recordHref } from '../shell/routes';
   import Sky from '../shell/Sky.svelte';
   import { app } from '../shell/state.svelte';
@@ -104,6 +105,9 @@
         <h1>Players</h1>
         {#if reading && !rows.length}
           <p>Reading who plays…</p>
+        {:else if !rows.length && app.current?.kind === 'silvermere' && app.current.copy}
+          <p>No players in this working copy. silvermere’s players come in when the game is read again, even while it runs.</p>
+          <div class="acts"><ReadAgain /></div>
         {:else if !rows.length}
           <p>Nobody plays this world yet. Users appear here once the game has made them, or add one with New.</p>
         {:else}
@@ -120,7 +124,7 @@
     </div>
   </section>
 
-  {#if rows.length}
+  {#if rows.length || online?.length}
     <div class="board">
       {#if online}
         <section class="card wide">
@@ -142,6 +146,7 @@
         </section>
       {/if}
 
+      {#if rows.length}
       <section class="card">
         <h3><Trophy size={16} /> Highest levels</h3>
         <ol class="ranks">
@@ -212,6 +217,7 @@
           <p class="quiet small">Revive, in a user's ⋯ menu, gives them back.</p>
         {/if}
       </section>
+      {/if}
     </div>
   {/if}
 </div>

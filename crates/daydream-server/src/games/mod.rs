@@ -703,10 +703,14 @@ pub fn prepare(
                 daydream_store::realm::is_wcc_stem,
             )?;
             let realm = Realm::open(scratch.path())?;
+            // with its players; a running silvermere's SQLite file is read from a copy
             daydream_silvermere::block_on(daydream_silvermere::import(
                 &realm,
                 url,
-                &daydream_silvermere::ImportOptions::default(),
+                &daydream_silvermere::ImportOptions {
+                    users: true,
+                    ..Default::default()
+                },
             ))?;
             // the copy as read is where its changes start: the import is not an edit
             daydream_store::journal::reset(scratch.path())?;

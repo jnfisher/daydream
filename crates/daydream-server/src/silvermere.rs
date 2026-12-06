@@ -6,12 +6,14 @@
 //! | `GET /api/silvermere` | the open silvermere game's database, else the one `serve --silvermere` was given (password masked), if any; and whether another may be typed |
 //! | `POST /api/silvermere/info` | `{database?}`: what the database holds, and whether silvermere runs on it |
 //! | `POST /api/silvermere/export` | `{database?, dry_run, reset_state, keep_extra, no_raw}`: writes the realm's world into it |
-//! | `POST /api/silvermere/import` | `{database?, dry_run, keep_extra}`: rewrites the realm's world from it, as one step of its history (`step`) |
+//! | `POST /api/silvermere/import` | `{database?, dry_run, keep_extra, users}`: rewrites the realm's world (and with `users`, its users) from it, as one step of its history (`step`) |
 //!
 //! `database` is a SQLite file's path or a `sqlite:`/`postgres:` URL; left out, the open
 //! game's when it is a silvermere one, else the one the server was started with. With an
-//! access token only a database Daydream knows may be named ([`crate::games`]). silvermere must be stopped: its writer lock is taken first, and a
-//! running silvermere is a 409.
+//! access token only a database Daydream knows may be named ([`crate::games`]). An export
+//! needs silvermere stopped (its writer lock is taken first, and a running silvermere is a
+//! 409); an import reads a running silvermere's SQLite file from a copy, and is a 409 only
+//! on PostgreSQL.
 
 use std::sync::Arc;
 
@@ -117,6 +119,9 @@ pub(crate) struct ImportJson {
     dry_run: bool,
     #[serde(default)]
     keep_extra: bool,
+    /// Read silvermere's characters into the realm's users too.
+    #[serde(default)]
+    users: bool,
 }
 
 pub(crate) async fn import(
@@ -128,6 +133,7 @@ pub(crate) async fn import(
         let opts = ImportOptions {
             delete: !body.keep_extra,
             dry_run: body.dry_run,
+            users: body.users,
             ..ImportOptions::default()
         };
         let (writing, dir) = s.lock_write(body.dry_run, "Read from silvermere")?;

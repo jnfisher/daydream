@@ -10,6 +10,7 @@
 //! columns with a `DbError::Decode` on overflow, and the `*_sql` functions build the
 //! portable statements from column lists so a column is named once.
 
+pub mod characters;
 pub mod classes;
 pub mod items;
 pub mod messages;
@@ -20,6 +21,7 @@ pub mod shops;
 pub mod spells;
 pub mod text_blocks;
 
+pub use characters::{CharacterRow, Characters};
 pub use classes::Classes;
 pub use items::Items;
 pub use messages::Messages;
