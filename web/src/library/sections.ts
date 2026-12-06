@@ -39,6 +39,8 @@ export interface Section {
   matrix?: Matrix;
   /** Lines of text as a terminal shows them, edited line by line. */
   text?: { cols: string[]; label?: string };
+  /** A room's description: under it, the other rooms of its map that read the same (SameLook). */
+  same?: boolean;
   /** The rows of the world that name the record. */
   where?: boolean;
   /**

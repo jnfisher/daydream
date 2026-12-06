@@ -316,6 +316,7 @@ pub fn router_with(realm_dir: Option<&Path>, options: Options) -> Router {
         .route("/api/messages/own", post(messages::own))
         .route("/api/spawns", get(tables::spawns))
         .route("/api/room-spawns", get(tables::room_spawns))
+        .route("/api/room-look", get(reports::room_look))
         .route(
             "/api/tables/{table}/row",
             get(tables::row)

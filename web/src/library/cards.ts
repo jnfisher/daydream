@@ -344,7 +344,7 @@ const ROOMS: CardDef = {
     // room's shop only when its Type is Shop: many stock rooms of other types keep a Shop
     // number that nothing reads)
     { id: 'shop', title: 'The shop here', custom: 'shop', when: (get) => num(get('Type')) === 1 && num(get('Shop Number')) > 0 },
-    { id: 'see', title: 'What players see', text: { cols: range(0, 6).map((n) => `Desc ${n}`), label: 'look' } },
+    { id: 'see', title: 'What players see', text: { cols: range(0, 6).map((n) => `Desc ${n}`), label: 'look' }, same: true },
     { id: 'typed', title: 'What players can type here', hint: 'as the game reads it', custom: 'typed' },
     {
       id: 'room',

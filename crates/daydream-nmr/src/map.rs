@@ -160,13 +160,7 @@ pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, R
     let p3 = rows.family("Para3", 10, "")?;
     let p4 = rows.family("Para4", 10, "")?;
     let desc = rows.family("Desc", 7, "")?;
-    // each room's description, as one text (none when it has no words)
-    let described = |r: &[crate::schema::Value]| {
-        let lines: Vec<String> = desc.iter().map(|&c| text(&r[c])).collect();
-        let whole = lines.join("\n");
-        let whole = whole.trim_matches(|c: char| c == '\n' || c.is_whitespace());
-        (!whole.is_empty()).then(|| whole.to_string())
-    };
+    let described = |r: &[crate::schema::Value]| described(r, &desc);
     let mut descs: std::collections::HashMap<i64, String> = Default::default();
     let mut out: Vec<MapRoom> = rows
         .0
@@ -267,6 +261,55 @@ pub fn map_view(realm: &Realm, layout: LayoutSet, map: i64) -> Result<MapView, R
         links: links.into_values().collect(),
         scripts,
     })
+}
+
+/// A room's description as one text, its lines' trailing spaces and the blank lines at its ends
+/// left out (none when it has no words): two rooms read the same when theirs are equal.
+fn described(row: &[crate::schema::Value], desc: &[usize]) -> Option<String> {
+    let lines: Vec<String> = desc.iter().map(|&c| text(&row[c])).collect();
+    let whole = lines.join("\n");
+    let whole = whole.trim_matches(|c: char| c == '\n' || c.is_whitespace());
+    (!whole.is_empty()).then(|| whole.to_string())
+}
+
+/// A room's description, and the other rooms of its map that read the same.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct SameLook {
+    /// Its seven lines, as the room has them (`Desc 0` to `Desc 6`).
+    pub lines: Vec<String>,
+    /// The map's other rooms whose description reads the same, word for word, in room order
+    /// (none when the room has no description).
+    pub rooms: Vec<i64>,
+}
+
+/// Room `map`/`room`'s description and the rooms that share it; none when there is no such room.
+pub fn same_look(
+    realm: &Realm,
+    layout: LayoutSet,
+    map: i64,
+    room: i64,
+) -> Result<Option<SameLook>, ReportError> {
+    let mut columns = vec!["Map Number".to_string(), "Room Number".to_string()];
+    columns.extend((0..7).map(|d| format!("Desc {d}")));
+    let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+    let rows = Rows::load_columns(realm, "Rooms", layout, &columns)?;
+    let (mapn, roomn) = (rows.at("Map Number")?, rows.at("Room Number")?);
+    let desc = rows.family("Desc", 7, "")?;
+    let on_map = || rows.0.rows.iter().filter(|r| n(&r[mapn]) == map);
+    let Some(here) = on_map().find(|r| n(&r[roomn]) == room) else {
+        return Ok(None);
+    };
+    let lines = desc.iter().map(|&c| text(&here[c])).collect();
+    let mut rooms: Vec<i64> = match described(here, &desc) {
+        None => Vec::new(),
+        Some(mine) => on_map()
+            .filter(|r| n(&r[roomn]) != room)
+            .filter(|r| described(r, &desc).as_deref() == Some(mine.as_str()))
+            .map(|r| n(&r[roomn]))
+            .collect(),
+    };
+    rooms.sort_unstable();
+    Ok(Some(SameLook { lines, rooms }))
 }
 
 /// Numbers the rooms' descriptions (`descs`, by room; the rooms are in room order): the one

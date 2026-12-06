@@ -10,6 +10,7 @@
 //! | `GET /api/quests?file=default\|custom` | the realm folder's `NMR-Quests.txt` or `NMR-QuestsCustom.txt`, as text |
 //! | `GET /api/reports/room-indexes` | the monster index runs rooms' ranges cover, by group |
 //! | `GET /api/map?map=` | one map's rooms and exits, the realm's maps (map 1 when none is given) with each one's commonest room name (`names`) and the map change exits between them (`links`), the map's descriptions (`looks`, which each room's `look` numbers), and where rooms moved by hand are drawn ([`crate::pins`]) |
+//! | `GET /api/room-look?map=&room=` | a room's description (`lines`, Desc 0 to 6) and the other rooms of its map that read the same, word for word (`rooms`) |
 //!
 //! `rooms`, `shops` and `users` default to true.
 
@@ -150,6 +151,36 @@ pub(crate) async fn map(
         let levels = part.in_levels(up_down);
         Ok(json!({ "map": map, "maps": view.maps, "names": view.names, "rooms": view.rooms, "looks": view.looks, "links": view.links, "scripts": view.scripts, "pins": part.pins, "levels": levels, "level_pins": part.level_pins, "notes": part.notes }))
     })
+    .await
+}
+
+/// `?map=&room=`.
+#[derive(Debug, Deserialize)]
+pub struct RoomLookQuery {
+    map: i64,
+    room: i64,
+}
+
+/// A room's description and the other rooms of its map that read the same
+/// ([`daydream_nmr::map::same_look`]).
+pub(crate) async fn room_look(
+    State(s): State<Arc<AppState>>,
+    Query(q): Query<RoomLookQuery>,
+) -> Result<Json<Value>, ApiError> {
+    read(
+        s,
+        move |realm, layout| match daydream_nmr::map::same_look(realm, layout, q.map, q.room)
+            .map_err(failed)?
+        {
+            Some(l) => {
+                Ok(json!({ "map": q.map, "room": q.room, "lines": l.lines, "rooms": l.rooms }))
+            }
+            None => Err(ApiError(
+                StatusCode::NOT_FOUND,
+                format!("room {}/{} is not in the realm", q.map, q.room),
+            )),
+        },
+    )
     .await
 }
 

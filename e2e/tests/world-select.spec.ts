@@ -223,3 +223,24 @@ test('a description is set on the rooms picked, painted from a room, and the map
   await app.undoKey();
   await expect.poll(async () => (await desc([6]))[0]).toBe('||');
 });
+
+test("a room's card says which rooms read the same, and changes the description on them all at once", async ({ page, api, app }) => {
+  await seedGrid(new MapApi(api), M, 3, 2, (n) => (n <= 3 ? { 'Desc 0': 'A dusty road.', 'Desc 1': 'Carts pass.' } : {}));
+  const desc = (rooms = ALL) => Promise.all(rooms.map(async (n) => { const v = (await api.row('Rooms', [M, n])).values; return [0, 1].map((i) => String(v[`Desc ${i}`] ?? '').trim()).join('|'); }));
+  await app.record('Rooms', [M, 2]);
+  const same = page.locator('.same').filter({ hasText: 'read the same' });
+  await expect(same).toContainText('2 other rooms on map 30 read the same');
+  await expect(same).toContainText('The text above changes this room alone.');
+
+  await same.getByRole('button', { name: 'Change all 3 together' }).click();
+  const box = page.getByRole('textbox', { name: 'The description of all 3 rooms' });
+  await expect(box).toHaveValue('A dusty road.\nCarts pass.');
+  await box.fill('A muddy track.\nPuddles everywhere.');
+  await page.getByRole('button', { name: 'Save on all 3 rooms' }).click();
+  await expect(app.toast('Changed the description of 3 rooms on map 30')).toBeVisible();
+  expect(await desc()).toEqual(['A muddy track.|Puddles everywhere.', 'A muddy track.|Puddles everywhere.', 'A muddy track.|Puddles everywhere.', '|', '|', '|']);
+
+  // one undo puts the road back on all three
+  await app.undoKey();
+  await expect.poll(() => desc([1, 2, 3])).toEqual(['A dusty road.|Carts pass.', 'A dusty road.|Carts pass.', 'A dusty road.|Carts pass.']);
+});
