@@ -90,4 +90,31 @@ test.describe('on a phone', () => {
     await page.locator('a.rail-item', { hasText: 'Library' }).tap();
     await expect(page.locator('a.rail-item[aria-current=page]', { hasText: 'Library' })).toBeVisible();
   });
+
+  test('Build mode on a phone digs with buttons', async ({ app, api, page }) => {
+    await app.goto('#/world');
+    // the map is laid out before Build starts on its start room
+    await expect(page.getByText('3,463 rooms')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1_500);
+    await page.getByRole('button', { name: /^Build/ }).first().tap();
+    const pad = page.getByRole('group', { name: 'Dig, join or walk' });
+    await expect(pad).toBeVisible({ timeout: 30_000 });
+    // the first press picks the start room, as the arrow keys do; the next one digs or joins
+    await pad.getByRole('button', { name: 'northeast' }).tap();
+    await expect(pad.getByRole('button', { name: 'Name the room' })).toBeEnabled();
+    await pad.getByRole('button', { name: 'northeast' }).tap();
+    await expect.poll(async () => (await api.changes()).length).toBeGreaterThan(0);
+  });
+
+  test("a save's toast stands clear of the rail and the card's list", async ({ app, page }) => {
+    const card = await app.record('Items', [14]);
+    await card.set('AC', 181);
+    await card.save();
+    const toast = page.locator('.toasts').getByText('Saved item 14');
+    await expect(toast).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const rail = (await page.locator('#dd-rail').boundingBox())!;
+    const peek = (await page.locator('.peek').boundingBox())!;
+    expect(t.y + t.height).toBeLessThanOrEqual(Math.min(rail.y, peek.y));
+  });
 });

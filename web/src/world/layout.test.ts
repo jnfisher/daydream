@@ -1,7 +1,7 @@
 // The map's layout (layout.ts), with `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { layOut, layOutLevels, type LRoom, type Spot } from './layout.ts';
+import { layOut, layOutLevels, SHEET_HEAD, sheetAt, sheetsOf, type LRoom, type Spot } from './layout.ts';
 
 const N = 0;
 const S = 1;
@@ -221,4 +221,38 @@ test('in levels, the same rooms give the same layout', () => {
   const a = layOutLevels(list, 1);
   const b = layOutLevels([...list].reverse(), 1);
   for (const n of [1, 2, 3, 4, 5, 9]) assert.deepEqual(place(a, n), place(b, n));
+});
+
+test('all levels at once: each on a sheet of its own, the highest at the top, columns kept', () => {
+  // a hall with a stair up to a landing (and a balcony east of it) and down to a cellar
+  const st = layOutLevels(rooms([1, 'Hall', [U, 2], [D, 5], [W, 6]], [2, 'Landing', [D, 1], [E, 4]], [4, 'Balcony', [W, 2]], [5, 'Cellar', [U, 1]], [6, 'Hall', [E, 1]]), 1);
+  const { layout, sheets } = sheetsOf(st);
+  assert.deepEqual(
+    sheets.map((s) => [s.z, s.name, s.rooms]),
+    [
+      [1, 'Landing', 2],
+      [0, 'Hall', 2],
+      [-1, 'Cellar', 1],
+    ],
+  );
+  // the start room's level stays where it is drawn alone
+  assert.deepEqual(layout.at.get(1), { x: 0, y: 0 });
+  assert.equal(sheets[1]!.dy, 0);
+  assert.equal(layout.island.get(1), 0);
+  assert.equal(new Set(layout.island.values()).size, layout.islands);
+  // the way up is straight above the way down it leads from, the cellar straight below
+  assert.equal(layout.at.get(2)!.x, 0);
+  assert.equal(layout.at.get(5)!.x, 0);
+  assert.ok(layout.at.get(2)!.y < -SHEET_HEAD);
+  assert.ok(layout.at.get(5)!.y > SHEET_HEAD);
+  // the sheets keep clear of each other, headings and all
+  for (let i = 1; i < sheets.length; i++) assert.ok(sheets[i]!.y0 - SHEET_HEAD > sheets[i - 1]!.y1 + 1);
+  // every room is in it, in its own cell, and the labels moved with their sheets
+  assert.equal(layout.at.size, 5);
+  assert.equal(layout.cell.size, 5);
+  assert.equal(layout.labels.find((l) => l.text === 'Cellar')!.y, layout.at.get(5)!.y);
+  // a row finds its sheet: its rooms', its heading's, and below one the nearest above
+  assert.equal(sheetAt(sheets, layout.at.get(2)!.y)!.z, 1);
+  assert.equal(sheetAt(sheets, sheets[2]!.y0 - 1)!.z, -1);
+  assert.equal(sheetAt(sheets, sheets[0]!.y1 + 1)!.z, 1);
 });

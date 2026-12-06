@@ -18,6 +18,7 @@
 //! | `GET /api/tables/{table}/row?key=[...]&missing=null` | one row: `{key, values: {column: value}, published}`; with `missing=null`, a row the realm lacks is `values: null` rather than a 404 |
 //! | `GET /api/references?table=&key=[...]` | the rows that name a record: `{references: [{table, key, title, column, by}], more}`; for a message, each also says what it `reads` (`[{line, when, to, fills}]`, or `null` where the game does not read its lines one by one) |
 //! | `GET /api/spawns?group=` | where a monster group spawns: `{group, monsters: [[number, name, index]], ranges: [{min, max, rooms, maps: [[map, rooms]], names: [[name, rooms]]}], idle}` |
+//! | `GET /api/room-spawns?map=&room=` | what a room spawns: `{type, group, min, max, regen, delay, spawns, perm, control: {room, name, max_area}, max_area, controls, pool: [{number, name, index, chance, limit, regen_hours, kind}]}` (`perm` is a monster like the pool's, without its chance) |
 //! | `PUT /api/tables/{table}/row?key=[...]` | `{values}` over the row; the import's report |
 //! | `POST /api/tables/{table}/row` | `{values}` as a new row; the import's report |
 //! | `DELETE /api/tables/{table}/row?key=[...]` | removes the row; the report |
@@ -134,7 +135,19 @@ pub(crate) async fn rows(
     blocking(move || {
         let t = record_table(&table)?;
         let realm = Realm::open(&s.realm_dir()?)?;
-        let (_, rows) = rows::load(&realm, t)?;
+        // only the columns the list shows or picks by: a big table's list decodes a few
+        let asked = [&q.columns, &q.nonzero, &q.matching];
+        let wanted: Vec<&str> = rows::TITLE_COLUMNS
+            .iter()
+            .copied()
+            .chain(
+                asked
+                    .iter()
+                    .flat_map(|l| l.as_deref().unwrap_or("").split(','))
+                    .filter(|c| !c.is_empty()),
+            )
+            .collect();
+        let (_, rows) = rows::load_columns(&realm, t, &wanted)?;
         let index = index_columns(t);
         let title = rows::TITLE_COLUMNS.iter().find_map(|c| rows.position(c));
         let positions = |list: Option<&str>| {
@@ -210,7 +223,7 @@ pub(crate) async fn row(
         let t = record_table(&table)?;
         let key = parse_key(t, &q.key)?;
         let realm = Realm::open(&s.realm_dir()?)?;
-        let (_, rows) = rows::load(&realm, t)?;
+        let (_, rows) = rows::load_row(&realm, t, &key)?;
         let Some(row) = find_row(&rows, &index_columns(t), &key) else {
             if q.missing.as_deref() == Some("null") {
                 return Ok(Json(json!({
@@ -361,10 +374,112 @@ pub(crate) async fn spawns(
     .await
 }
 
+/// `?map=&room=`.
+#[derive(Debug, Deserialize)]
+pub struct RoomQuery {
+    map: i64,
+    room: i64,
+}
+
+/// What a room spawns ([`refs::room_spawns`]).
+pub(crate) async fn room_spawns(
+    State(s): State<Arc<AppState>>,
+    Query(q): Query<RoomQuery>,
+) -> Result<Json<Value>, ApiError> {
+    blocking(move || {
+        let realm = Realm::open(&s.realm_dir()?)?;
+        let mut tables = refs::Tables::new(&realm);
+        let Some(r) = refs::room_spawns(&mut tables, q.map, q.room)? else {
+            return Err(not_found(format!("room {}/{}", q.map, q.room)));
+        };
+        let mon = |p: &refs::SpawnPick, chance: bool| {
+            let mut v = json!({
+                "number": p.number,
+                "name": p.name,
+                "index": p.index,
+                "limit": p.limit,
+                "regen_hours": p.regen_hours,
+                "kind": p.kind,
+            });
+            if chance {
+                v["chance"] = json!(p.chance);
+            }
+            v
+        };
+        let sp = r.spawning;
+        Ok(Json(json!({
+            "type": sp.room_type,
+            "group": sp.group,
+            "min": sp.min,
+            "max": sp.max,
+            "regen": sp.regen,
+            "delay": r.delay,
+            "spawns": sp.spawns(),
+            "perm": r.perm.as_ref().map(|p| mon(p, false)),
+            "control": r.control.as_ref().map(|(room, name, area)| json!({"room": room, "name": name, "max_area": area})),
+            "max_area": r.max_area,
+            "controls": r.controls,
+            "pool": r.pool.iter().map(|p| mon(p, true)).collect::<Vec<_>>(),
+        })))
+    })
+    .await
+}
+
 /// The body of a `PUT` or `POST`.
 #[derive(Debug, Deserialize)]
 pub struct RowBody {
     values: Map<String, Value>,
+    /// For an update: what the editor saw in each column it changed, as the row read gave
+    /// it. When the record holds something else now (another tab, an agent or a tool changed
+    /// it since), nothing is written and the answer is 409, so one edit never silently
+    /// replaces another made since the card opened.
+    #[serde(default)]
+    expect: Option<Map<String, Value>>,
+}
+
+/// Whether two cells as the row reads give them are the same: numbers by value (a double
+/// read as `5.0` comes back from the browser as `5`).
+fn same_cell(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Refuses an update whose `expect`ed values are no longer the record's (see [`RowBody`]).
+fn check_expected(
+    realm: &Realm,
+    table: &str,
+    key: &Value,
+    expect: &Map<String, Value>,
+) -> Result<(), ApiError> {
+    let t = record_table(table)?;
+    let key = rows::parse_key(t, key)?;
+    let (_, rows) = rows::load_row(realm, t, &key)?;
+    let Some(row) = find_row(&rows, &index_columns(t), &key) else {
+        return Ok(()); // the update itself says it is gone
+    };
+    let now = rows::row_json(&rows, row);
+    let moved: Vec<String> = expect
+        .iter()
+        .filter_map(|(c, was)| {
+            let (name, v) = now.iter().find(|(n, _)| n.eq_ignore_ascii_case(c))?;
+            (!same_cell(v, was)).then(|| format!("{name} is now {v}"))
+        })
+        .collect();
+    if moved.is_empty() {
+        return Ok(());
+    }
+    Err(ApiError(
+        StatusCode::CONFLICT,
+        format!(
+            "{} {} changed since you opened it ({}), in another tab or by an agent. \
+             Your edits are kept: Save again to put yours over it.",
+            t.name,
+            rows::key_display(&key),
+            moved.join(", ")
+        ),
+    ))
 }
 
 /// `?key=` as the JSON an [`Edit`] takes.
@@ -412,7 +527,12 @@ pub(crate) async fn update(
             key: key_json(&q.key)?,
             values: body.values,
         };
-        Ok(Json(commit(&s, &edit)?))
+        let (_writing, dir) = s.lock_write(false, &label(&edit))?;
+        let realm = Realm::open(&dir)?;
+        if let (Some(expect), Edit::Update { table, key, .. }) = (&body.expect, &edit) {
+            check_expected(&realm, table, key, expect)?;
+        }
+        Ok(Json(report_json(&rows::commit(&realm, &edit)?)))
     })
     .await
 }

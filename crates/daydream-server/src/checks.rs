@@ -7,11 +7,15 @@
 //! | `GET /api/checks?check=&level=&offset=&limit=` | each check with its counts, and a page of its findings (warnings first) |
 //! | `GET /api/checks/record?table=&key=` | the findings about one record or resting on it |
 //! | `POST /api/checks/words` `{"word", "accept"}` | accepts a word the world uses on purpose, so spelling leaves it alone (or takes it back) |
-//! | `GET /api/checks/health` | the health checks ([`daydream_nmr::health`]): each one's `{id, level, records, values, list, notes, fix}`, `fix` being the history's name for its fix (null when it has no sure fix) |
-//! | `POST /api/checks/health/fix` `{"check", "dry_run"}` | puts a health check right as one step of the history: `{dry_run, check, records, values, tables, notes, reports, step}` (`tables`: each table's `{table, records, values}`) |
+//! | `GET /api/checks/health` | the health checks ([`daydream_nmr::health`]): each one's `{id, level, records, values, list, notes, fix, new, stock, left}`, `fix` being the history's name for its fix (null when it has no sure fix); `new`, `stock` and `left` split what it found ([`daydream_nmr::baseline`]): each `{level, records, values, list}` |
+//! | `POST /api/checks/health/fix` `{"check", "dry_run", "only"}` | puts a health check right as one step of the history: `{dry_run, check, records, values, tables, notes, reports, step}` (`tables`: each table's `{table, records, values}`); `only` (`new`, `stock` or `left`) fixes only what stands so, else all of it |
+//! | `POST /api/checks/leave` `{"check", "prints", "leave"}` | leaves a health check's news alone (`check`), or wiring findings by their `print`s (or, with `leave` false, takes them back): `{left}`, how many are left alone |
+//!
+//! `GET /api/checks` leaves out the findings the stock world has and those left alone, unless
+//! `stock=show`; each check's counts are of the news, and `stock` and `left` count the rest.
 //!
 //! A finding is `{check, level, about: {table, key}, column, bits, refs, fix, word, suggest,
-//! text}`: `bits` are words and `{ref: {t, n, map?}}` records, as the cards' script lines are;
+//! text, print, standing}` (`print` in hex, `standing` `new`, `stock` or `left`): `bits` are words and `{ref: {t, n, map?}}` records, as the cards' script lines are;
 //! `fix` is the values that put it right, when there is a sure one.
 
 use std::collections::HashSet;
@@ -20,6 +24,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use daydream_nmr::baseline::{self, Baseline, Standing};
 use daydream_nmr::health;
 use daydream_nmr::rows;
 use daydream_nmr::wiring::{self, Bit, Check, Finding, Level, Rec, Report};
@@ -50,8 +55,14 @@ fn bit_json(b: &Bit) -> Value {
     }
 }
 
-/// A finding as the browser shows it.
+/// A finding as the browser shows it, and where it stands.
 pub fn finding_json(r: &Report, f: &Finding) -> Value {
+    finding_json_in(r, f, &Baseline::default())
+}
+
+/// A finding as the browser shows it, read against `b`.
+pub fn finding_json_in(r: &Report, f: &Finding, b: &Baseline) -> Value {
+    let print = baseline::of_finding(r, f);
     let fix: serde_json::Map<String, Value> = f
         .fix
         .iter()
@@ -68,6 +79,8 @@ pub fn finding_json(r: &Report, f: &Finding) -> Value {
         "word": f.word,
         "suggest": f.suggest,
         "text": r.text(f),
+        "print": format!("{print:016x}"),
+        "standing": b.standing(print).id(),
     })
 }
 
@@ -89,6 +102,9 @@ pub struct ChecksQuery {
     offset: usize,
     #[serde(default)]
     limit: Option<usize>,
+    /// `show` lists the findings the stock world has and those left alone too.
+    #[serde(default)]
+    stock: Option<String>,
 }
 
 fn levels(q: &Option<String>) -> Result<Vec<Level>, ApiError> {
@@ -122,13 +138,26 @@ pub(crate) async fn list(
     };
     let levels = levels(&q.level)?;
     let limit = q.limit.unwrap_or(50).clamp(1, MAX_PAGE);
+    let show_all = q.stock.as_deref() == Some("show");
     blocking(move || {
         let (r, words) = report(&s)?;
-        let live: Vec<&Finding> = r
+        let b = Baseline::of(&s.realm_dir()?);
+        let all: Vec<(&Finding, Standing)> = r
             .findings
             .iter()
             .filter(|f| wiring::stays(f, &words))
+            .map(|f| (f, b.standing(baseline::of_finding(&r, f))))
             .collect();
+        let live: Vec<&Finding> = all
+            .iter()
+            .filter(|(_, st)| show_all || *st == Standing::New)
+            .map(|(f, _)| *f)
+            .collect();
+        let rest = |c: &Check, st: Standing| {
+            all.iter()
+                .filter(|(f, x)| f.check == *c && *x == st && f.level != Level::Ok)
+                .count()
+        };
         let checks: Vec<Value> = Check::ALL
             .iter()
             .map(|c| {
@@ -144,6 +173,8 @@ pub(crate) async fn list(
                     "warn": n(Level::Warn),
                     "note": n(Level::Note),
                     "ok": n(Level::Ok),
+                    "stock": rest(c, Standing::Stock),
+                    "left": rest(c, Standing::Left),
                 })
             })
             .collect();
@@ -161,7 +192,7 @@ pub(crate) async fn list(
                 .iter()
                 .skip(q.offset)
                 .take(limit)
-                .map(|f| finding_json(&r, f))
+                .map(|f| finding_json_in(&r, f, &b))
                 .collect::<Vec<_>>(),
             "words": accepted,
         })))
@@ -187,6 +218,7 @@ pub(crate) async fn record(
     let rec = Rec { table, key };
     blocking(move || {
         let (r, words) = report(&s)?;
+        let b = Baseline::of(&s.realm_dir()?);
         let mut mine: Vec<&Finding> = r
             .findings
             .iter()
@@ -194,7 +226,7 @@ pub(crate) async fn record(
             .collect();
         mine.sort_by_key(|f| f.level);
         Ok(Json(json!({
-            "findings": mine.iter().map(|f| finding_json(&r, f)).collect::<Vec<_>>(),
+            "findings": mine.iter().map(|f| finding_json_in(&r, f, &b)).collect::<Vec<_>>(),
         })))
     })
     .await
@@ -241,10 +273,32 @@ pub(crate) async fn health(State(s): State<Arc<AppState>>) -> Result<Json<Value>
     blocking(move || {
         let dir = s.realm_dir()?;
         let found = health::cached(&dir).map_err(failed)?;
+        let b = Baseline::of(&dir);
         let checks: Vec<Value> = found
             .iter()
             .map(|f| {
+                let part = |st: Standing| {
+                    let items: Vec<&health::Item> = f
+                        .items
+                        .iter()
+                        .filter(|i| b.standing_of(&i.prints) == st)
+                        .collect();
+                    let level = if items.is_empty() {
+                        "ok"
+                    } else {
+                        f.check.level().id()
+                    };
+                    json!({
+                        "level": level,
+                        "records": items.len(),
+                        "values": items.iter().map(|i| i.prints.len()).sum::<usize>(),
+                        "list": items.iter().take(health::LISTED).map(|i| rec_json(&i.rec)).collect::<Vec<_>>(),
+                    })
+                };
                 json!({
+                    "new": part(Standing::New),
+                    "stock": part(Standing::Stock),
+                    "left": part(Standing::Left),
                     "id": f.check.id(),
                     "level": f.level.id(),
                     "records": f.records,
@@ -270,6 +324,16 @@ pub struct FixBody {
     check: String,
     #[serde(default)]
     dry_run: bool,
+    /// Only what stands so: `new`, `stock` or `left`.
+    #[serde(default)]
+    only: Option<String>,
+}
+
+fn standing(s: &str) -> Result<Standing, ApiError> {
+    [Standing::New, Standing::Stock, Standing::Left]
+        .into_iter()
+        .find(|x| x.id() == s)
+        .ok_or_else(|| bad(format!("no standing {s}: new, stock or left")))
 }
 
 /// `POST /api/checks/health/fix`: every table the fix changes, in one step.
@@ -288,11 +352,19 @@ pub(crate) async fn health_fix(
         .fix_label()
         .ok_or_else(|| bad(format!("{} has no sure fix", check.id())))?;
     let dry_run = body.dry_run;
+    let only = body.only.as_deref().map(standing).transpose()?;
     blocking(move || {
         let (writing, dir) = s.lock_write(dry_run, label)?;
         let realm = Realm::open(&dir)?;
         let layout = daydream_nmr::layout_of_realm(&realm);
-        let plans = health::fix(&realm, check, layout).map_err(failed)?;
+        let plans = match only {
+            None => health::fix(&realm, check, layout),
+            Some(st) => {
+                let b = Baseline::of(&dir);
+                health::fix_only(&realm, check, layout, |p| b.standing(p) == st)
+            }
+        }
+        .map_err(failed)?;
         let mut reports = Vec::new();
         if !dry_run {
             for p in &plans {
@@ -314,6 +386,65 @@ pub(crate) async fn health_fix(
             "reports": reports,
             "step": step,
         })))
+    })
+    .await
+}
+
+/// What to leave alone, or take back.
+#[derive(Debug, Deserialize)]
+pub struct LeaveBody {
+    /// A health check: its news, as it stands now.
+    #[serde(default)]
+    check: Option<String>,
+    /// Wiring findings' prints, in hex.
+    #[serde(default)]
+    prints: Vec<String>,
+    #[serde(default = "yes")]
+    leave: bool,
+}
+
+/// `POST /api/checks/leave`: kept beside the working copy, under the side files' lock (it is
+/// no save to the game).
+pub(crate) async fn leave(
+    State(s): State<Arc<AppState>>,
+    Json(body): Json<LeaveBody>,
+) -> Result<Json<Value>, ApiError> {
+    let mut prints: Vec<u64> = body
+        .prints
+        .iter()
+        .map(|p| u64::from_str_radix(p, 16).map_err(|_| bad(format!("{p} is no print"))))
+        .collect::<Result<_, _>>()?;
+    let check = match body.check.as_deref() {
+        None => None,
+        Some(c) => {
+            Some(health::Check::parse(c).ok_or_else(|| bad(format!("no health check {c}")))?)
+        }
+    };
+    if check.is_none() && prints.is_empty() {
+        return Err(bad("name a check or some prints"));
+    }
+    blocking(move || {
+        let dir = s.realm_dir()?;
+        if let Some(c) = check {
+            let found = health::cached(&dir).map_err(failed)?;
+            let b = Baseline::of(&dir);
+            let want = if body.leave {
+                Standing::New
+            } else {
+                Standing::Left
+            };
+            for f in found.iter().filter(|f| f.check == c) {
+                for i in &f.items {
+                    prints.extend(i.prints.iter().filter(|&&p| b.standing(p) == want));
+                }
+            }
+        }
+        let _lock = s
+            .side
+            .lock()
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let left = baseline::leave(&dir, &prints, body.leave).map_err(failed)?;
+        Ok(Json(json!({ "left": left })))
     })
     .await
 }

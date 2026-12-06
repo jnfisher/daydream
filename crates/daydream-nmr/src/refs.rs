@@ -553,6 +553,169 @@ pub fn spawn_ladder(tables: &mut Tables, group: i64) -> Result<Ladder, RowError>
     Ok(ladder)
 }
 
+/// A monster a room may spawn, as [`room_spawns`] lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpawnPick {
+    pub number: i64,
+    pub name: String,
+    /// Its `Index`.
+    pub index: i64,
+    /// How likely one spawn's pick lands on it (0 to 1), from [`pick_chances`].
+    pub chance: f64,
+    /// `Game Limit`: how many may be alive at once across the game (0: no limit).
+    pub limit: i64,
+    /// `Regen Time`: hours a killed monster with a Game Limit of 1 waits to come back.
+    pub regen_hours: i64,
+    /// Its `Type` (Guard, Angel, ...).
+    pub kind: i64,
+}
+
+/// What a room spawns, and what governs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoomSpawns {
+    pub spawning: Spawning,
+    /// `Delay`: minutes after the last kill before it spawns again (0: the game's default).
+    pub delay: i64,
+    /// `Perm NPC`, when it names a monster the realm has.
+    pub perm: Option<SpawnPick>,
+    /// `Control Room`, with its name and `Max Area`, when it names a room of the map.
+    pub control: Option<(i64, String, i64)>,
+    /// This room's own `Max Area`, and how many rooms of its map name it as their control room.
+    pub max_area: i64,
+    pub controls: usize,
+    /// The group's monsters within the room's Index range, in the order the game walks them
+    /// (by number), each with its chance. Empty when the room spawns nothing.
+    pub pool: Vec<SpawnPick>,
+}
+
+/// How likely each of a pool of `n` is to be the pick of one spawn (silvermere-rules
+/// `spawn::pick`): the first is taken, then each later one replaces the choice on a roll of
+/// 1-29 of 1-99, and a roll of 99 stops the walk.
+pub fn pick_chances(n: usize) -> Vec<f64> {
+    let (take, stop): (f64, f64) = (29.0 / 99.0, 1.0 / 99.0);
+    let go = 1.0 - take - stop;
+    // the chance nothing after a pick replaces it, over `m` more entries
+    let keeps =
+        |m: usize| (0..m).map(|i| go.powi(i as i32) * stop).sum::<f64>() + go.powi(m as i32);
+    (0..n)
+        .map(|k| {
+            let reach = if k == 0 {
+                1.0
+            } else {
+                (1.0 - stop).powi(k as i32 - 1) * take
+            };
+            reach * keeps(n - 1 - k)
+        })
+        .collect()
+}
+
+/// What the room `map`/`room` spawns ([`RoomSpawns`]); `None` when the realm has no such room.
+pub fn room_spawns(
+    tables: &mut Tables,
+    map: i64,
+    room: i64,
+) -> Result<Option<RoomSpawns>, RowError> {
+    let rooms_t = rows::record_table("Rooms")?;
+    let (spawning, delay, perm_no, max_area, controls, ctl_room) = {
+        let rooms = tables.rows(rooms_t)?;
+        let at = |c: &str| rooms.position(c);
+        let (Some(mp), Some(rn)) = (at("Map Number"), at("Room Number")) else {
+            return Ok(None);
+        };
+        let Some(row) = rooms
+            .rows
+            .iter()
+            .find(|r| num(&r[mp]) == Some(map) && num(&r[rn]) == Some(room))
+        else {
+            return Ok(None);
+        };
+        let Some(spawning) = Spawning::of(rooms, row) else {
+            return Ok(None);
+        };
+        let v = |c: &str| at(c).and_then(|i| num(&row[i])).unwrap_or(0);
+        let ctl = v("Control Room");
+        let name = at("Name");
+        let ctl_room = (ctl != 0)
+            .then(|| {
+                rooms
+                    .rows
+                    .iter()
+                    .find(|r| num(&r[mp]) == Some(map) && num(&r[rn]) == Some(ctl))
+                    .map(|r| {
+                        let nm =
+                            name.map_or_else(String::new, |i| text_of(&r[i]).trim().to_string());
+                        let area = at("Max Area").and_then(|i| num(&r[i])).unwrap_or(0);
+                        (ctl, nm, area)
+                    })
+            })
+            .flatten();
+        let controls = at("Control Room").map_or(0, |c| {
+            rooms
+                .rows
+                .iter()
+                .filter(|r| num(&r[mp]) == Some(map) && num(&r[c]) == Some(room))
+                .count()
+        });
+        (
+            spawning,
+            v("Delay"),
+            v("Perm NPC"),
+            v("Max Area"),
+            controls,
+            ctl_room,
+        )
+    };
+    let mons_t = rows::record_table("Monsters")?;
+    let mons = tables.rows(mons_t)?;
+    let at = |c: &str| mons.position(c);
+    let pick_of = |row: &[Value]| {
+        let v = |c: &str| at(c).and_then(|i| num(&row[i])).unwrap_or(0);
+        SpawnPick {
+            number: v("Number"),
+            name: at("Name").map_or_else(String::new, |i| text_of(&row[i]).trim().to_string()),
+            index: v("Index"),
+            chance: 0.0,
+            limit: v("Game Limit"),
+            regen_hours: v("Regen Time"),
+            kind: v("Type"),
+        }
+    };
+    let perm = (perm_no != 0)
+        .then(|| {
+            let n = at("Number")?;
+            mons.rows
+                .iter()
+                .find(|r| num(&r[n]) == Some(perm_no))
+                .map(|r| pick_of(r))
+        })
+        .flatten();
+    let mut pool: Vec<SpawnPick> = Vec::new();
+    if spawning.spawns()
+        && let (Some(g), Some(ix)) = (at("Group"), at("Index"))
+    {
+        for row in &mons.rows {
+            let index = num(&row[ix]).unwrap_or(0);
+            if num(&row[g]) == Some(spawning.group) && spawning.takes(index) {
+                pool.push(pick_of(row));
+            }
+        }
+        pool.sort_by_key(|p| p.number);
+        let chances = pick_chances(pool.len());
+        for (p, c) in pool.iter_mut().zip(chances) {
+            p.chance = c;
+        }
+    }
+    Ok(Some(RoomSpawns {
+        spawning,
+        delay,
+        perm,
+        control: ctl_room,
+        max_area,
+        controls,
+        pool,
+    }))
+}
+
 /// A value of a row that names a record the realm does not have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
@@ -663,4 +826,27 @@ pub fn missing(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_chances;
+
+    #[test]
+    fn pick_chances_add_up_and_favour_the_last() {
+        assert!(pick_chances(0).is_empty());
+        assert_eq!(pick_chances(1), vec![1.0]);
+        // two: the second wins on 1-29 of 1-99
+        let two = pick_chances(2);
+        assert!((two[1] - 29.0 / 99.0).abs() < 1e-12);
+        for n in 1..40 {
+            let c = pick_chances(n);
+            assert!((c.iter().sum::<f64>() - 1.0).abs() < 1e-9, "{n}: {c:?}");
+        }
+        // with several, the last is the likeliest pick, and after the first each is likelier
+        // than the one before (the first keeps what no later roll takes from it)
+        let five = pick_chances(5);
+        assert!(five.windows(2).skip(1).all(|w| w[0] < w[1]), "{five:?}");
+        assert!(five.iter().all(|c| *c <= five[4]), "{five:?}");
+    }
 }

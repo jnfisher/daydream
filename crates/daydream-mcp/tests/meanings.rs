@@ -50,6 +50,62 @@ fn describe_table_explains_the_columns() {
         json!({ "table": "Monsters", "ability_notes": true }),
     );
     assert!(with["abilities"]["1"]["note"].is_string());
+    // what a monster with Magical needs is said where an agent copying one reads it
+    assert!(
+        with["abilities"]["28"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("On a monster")
+    );
+}
+
+/// The tables an area needs besides rooms and monsters say what their columns do, and a
+/// text block's script is spelled out.
+#[test]
+fn describe_table_explains_shops_items_and_scripts() {
+    let tmp = tempfile::tempdir().unwrap();
+    empty_realm(tmp.path());
+    let server = Server::new(tmp.path(), Options::default());
+    let mut c = Client::new(&server);
+    let shops = c.call("describe_table", json!({ "table": "Shops" }));
+    for family in [
+        "Max #",
+        "Normal #",
+        "Regen Time #",
+        "Regen Number#",
+        "Regen %#",
+        "MarkUp",
+    ] {
+        assert!(shops["notes"][family]["note"].is_string(), "{family}");
+    }
+    let items = c.call("describe_table", json!({ "table": "Items" }));
+    assert!(items["notes"]["Uses"]["note"].is_string());
+    let rooms = c.call("describe_table", json!({ "table": "Rooms" }));
+    assert!(rooms["notes"]["Placed Item #"]["note"].is_string());
+    assert!(
+        rooms["notes"]["Command Text"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("shop")
+    );
+    assert!(
+        rooms["exit_params"]["types"]["2 Key"]["Para2"]["means"]
+            .as_str()
+            .unwrap()
+            .contains("2 locked")
+    );
+    let blocks = c.call("describe_table", json!({ "table": "Textblocks" }));
+    let script = &blocks["script"];
+    assert_eq!(script["keywords"]["takeitem"], "item msg");
+    assert_eq!(script["keywords"]["giveitem"], "item");
+    assert_eq!(script["keywords"]["teleport"], "room map");
+    assert!(script["about"].as_str().unwrap().contains("Command Text"));
+    assert!(blocks["notes"]["Data"]["note"].is_string());
+    assert!(
+        c.call("describe_table", json!({ "table": "Items" }))
+            .get("script")
+            .is_none()
+    );
 }
 
 #[test]

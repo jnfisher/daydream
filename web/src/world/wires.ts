@@ -1,16 +1,19 @@
 // The links between rooms that no exit draws, for the map's layer of scripted links: where a
 // room's scripts and spells send players and the exits its remote actions work (the server
 // reads them: crates/daydream-nmr/src/scripted.rs), and the rooms its own fields name: where
-// those who die in it wake (Death Room), where those who hang up in it come back (Exit Room),
-// and its control room. Shown for the selected rooms, both ways; and for every room, their
-// scripts too: only those that lead to a few rooms, since a spell can scatter players over a
-// hundred rooms (and the fields, set on whole areas, stay the selected rooms').
+// those who die in it wake (Death Room) and where those who hang up in it come back (Exit Room).
+// Shown for the selected rooms, both ways; and for every room, their scripts too: only those
+// that lead to a few rooms, since a spell can scatter players over a hundred rooms (and the
+// fields, set on whole areas, stay the selected rooms'). A field many rooms share (a temple
+// that is the Death Room of a whole town) is no wire at all: dozens of lines into one room say
+// nothing the room's card does not. Nor is the Control Room a wire: it caps how many monsters
+// an area spawns, nobody travels to it, and Colour by Area shows its areas.
 //
 // Pure: no DOM, so `node --test` runs its tests (wires.test.ts).
 
 import type { MapRoom, ScriptSource, ScriptTarget, Scripts, ScriptUse, When } from './model.ts';
 
-export type WireKind = 'teleport' | 'spell' | 'remote' | 'death' | 'hangup' | 'control';
+export type WireKind = 'teleport' | 'spell' | 'remote' | 'death' | 'hangup';
 
 /** A room at one end of a wire. */
 export interface End {
@@ -92,7 +95,6 @@ export function wiresOf(map: number, here: ReadonlyMap<number, MapRoom>, scripts
       [
         ['death', r.death],
         ['hangup', r.exit_room],
-        ['control', r.control],
       ] as const
     )
       .filter(([, n]) => n > 0 && n !== r.room)
@@ -118,12 +120,19 @@ export function wiresOf(map: number, here: ReadonlyMap<number, MapRoom>, scripts
       }
       list.forEach(add);
     }
-    for (const n of rooms) {
-      const r = here.get(n);
-      if (r) fields(r).forEach(add);
+    // the fields, out of the rooms picked and into them, but not a crowd of them into one room
+    const outs = [...rooms].flatMap((n) => (here.has(n) ? fields(here.get(n)!) : []));
+    const ins = [...here.values()].flatMap(fields).filter((w) => picked(w.to));
+    const crowd = new Map<string, Set<string>>();
+    for (const w of [...outs, ...ins]) {
+      const g = `${w.kind} ${w.to.room}`;
+      (crowd.get(g) ?? crowd.set(g, new Set()).get(g)!).add(key(w));
     }
+    const crowded = (w: Wire) => crowd.get(`${w.kind} ${w.to.room}`)!.size > FAN;
+    for (const s of crowd.values()) if (s.size > FAN) more += s.size;
+    for (const w of outs) if (!crowded(w)) add(w);
     for (const u of uses) for (const w of wiresOfUse(u)) if (picked(w.to)) add(w);
-    for (const r of here.values()) for (const w of fields(r)) if (picked(w.to)) add(w);
+    for (const w of ins) if (!crowded(w)) add(w);
   }
   if (all)
     for (const u of uses) {

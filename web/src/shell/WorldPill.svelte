@@ -8,20 +8,22 @@
   import Server from '@lucide/svelte/icons/server';
   import Terminal from '@lucide/svelte/icons/terminal';
   import { KINDS, how } from '../games';
+  import ReadAgain from './ReadAgain.svelte';
   import { app } from './state.svelte';
 
   let open = $state(false);
+  let confirming = $state(false);
   const c = $derived(app.current);
   const name = $derived(c ? (c.label ?? c.realm_dir.split(/[\\/]/).filter(Boolean).pop() ?? c.realm_dir) : 'No world open');
   // a realm folder Daydream made is edited where it is: no game's own files (as Worlds shows it)
   const realmFolder = $derived(!!c && (!c.kind || (c.kind === 'db' && !c.live && !c.copy)));
-  const kind = $derived(c?.kind && !realmFolder ? KINDS[c.kind] : 'A realm folder');
+  const kind = $derived(!c ? 'Pick one to edit' : c.kind && !realmFolder ? KINDS[c.kind] : 'A realm folder');
   const Engine = $derived(realmFolder ? FolderOpen : c?.kind === 'silvermere' ? Server : c?.kind === 'db' ? Terminal : HardDrive);
   const run = $derived(app.running === true ? 'running' : app.running === false ? 'stopped' : null);
   const waiting = $derived(app.changes?.changes.length ?? 0);
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open onOpenChange={(o) => !o && (confirming = false)}>
   <Popover.Trigger class="world-pill" title="This world and its game">
     <span class="eng"><Engine size={15} /></span>
     <span class="txt">
@@ -47,8 +49,9 @@
         {#if c.kind}<p class="how">{how({ kind: c.kind, live: !!c.live, copy: !!c.copy })}</p>{/if}
       {/if}
       <div class="menu-sep"></div>
-      <a class="menu-item" href="#/publish" onclick={() => (open = false)}><CloudUpload size={16} /><span>Publish…<span class="sub">Review the changes and write them into the game</span></span></a>
-      <a class="menu-item" href="#/worlds" onclick={() => (open = false)}><FolderOpen size={16} /><span>Open another world…<span class="sub">Every game Daydream found on this computer</span></span></a>
+      <ReadAgain look="menu" bind:confirming />
+      {#if c}<a class="menu-item" href="#/publish" onclick={() => (open = false)}><CloudUpload size={16} /><span>Publish…<span class="sub">Review the changes and write them into the game</span></span></a>{/if}
+      <a class="menu-item" href="#/worlds" onclick={() => (open = false)}><FolderOpen size={16} /><span>{c ? 'Open another world…' : 'Open a world…'}<span class="sub">Every game Daydream found on this computer</span></span></a>
     </Popover.Content>
   </Popover.Portal>
 </Popover.Root>

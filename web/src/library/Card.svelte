@@ -25,7 +25,7 @@
   import { titleOf } from '../ansi';
   import { api, type Cell, type Finding, type TableInfo } from '../api';
   import { exitParam, layoutFor, targetOf } from '../layouts';
-  import { kindOf } from '../shell/kinds';
+  import { kindOf, oneOf } from '../shell/kinds';
   import { read, write } from '../shell/prefs.svelte';
   import { recordHref, slug, storyHref } from '../shell/routes';
   import { app, takeBack } from '../shell/state.svelte';
@@ -37,6 +37,7 @@
   import { keyLabel, nextKey, type ListRow } from './list';
   import { nameOf } from './names.svelte';
   import NewRecord from './NewRecord.svelte';
+  import { stillNamedBy } from './where';
   import { byLevel, clampTo, foundProblems, labelsOf, leftoverProblem, refOf, storable, trailingSpaces, TWO_SPACES, type Problem, type Targets } from './problems';
   import Problems from './Problems.svelte';
   import { linesOf } from './records.svelte';
@@ -139,13 +140,33 @@
     ['stats', 'Paste stats…', 'A capture of the stat output, into the card'],
     ['items', 'Paste inventory…', 'Items, keys, worn and coins, from a capture of i'],
     ['spells', 'Paste spellbook…', 'From a capture of spells'],
-    ['import', 'Import a character…', "NMR's character text, into the card"],
-    ['export', 'Export the character', "As NMR's character text"],
-    ['copy', 'Copy to another BBS name…', 'NMR’s Copy User'],
+    ['import', 'Import a character…', 'Character text, into the card'],
+    ['export', 'Export the character', 'As character text'],
+    ['copy', 'Copy to another BBS name…', 'This user, onto another BBS name'],
   ];
   const userMap = $derived(user ? [Number(draft.get('Map Number')) || 0, Number(draft.get('Room Number')) || 0] : [0, 0]);
 
   let deleting = $state(false);
+  /** What still names the record, read when Delete asks ('' when nothing does). */
+  let namedBy = $state('');
+  $effect(() => {
+    if (!deleting || !key.length) return;
+    const [t, k] = [table.name, key];
+    let gone = false;
+    namedBy = '';
+    api
+      .references(t, k)
+      .then((r) => {
+        if (gone) return;
+        const counted = (tt: string, n: number) => {
+          const kk = kindOf(tt);
+          return `${n.toLocaleString()} ${(n === 1 ? kk.one : kk.many).toLowerCase()}`;
+        };
+        namedBy = stillNamedBy(r.references, { table: t, key: k }, counted, r.more);
+      })
+      .catch(() => {});
+    return () => (gone = true);
+  });
   let comparing = $state(false);
   let more = $state(false);
 
@@ -396,6 +417,7 @@
           <Popover.Portal>
             <Popover.Content class="pop was-pop" sideOffset={6} align="end" collisionPadding={8}>
               <p>Delete {one} {label}{name ? `, ${name}` : ''}? Undo puts it back.</p>
+              {#if namedBy}<p class="still">Still named by {namedBy}, which will then name {oneOf(table.name)} that is not there.</p>{/if}
               <div class="go">
                 <button type="button" class="btn sm ghost" onclick={() => (deleting = false)}>Keep it</button>
                 <button
@@ -415,7 +437,7 @@
     {#if def}
       <div class="views" role="group" aria-label="Show">
         <button type="button" class:on={view === 'card'} aria-pressed={view === 'card'} onclick={() => setView('card')}>Card</button>
-        <button type="button" class:on={view === 'all'} aria-pressed={view === 'all'} onclick={() => setView('all')} title="Every field, as Nightmare Redux's tabs lay them out">All fields</button>
+        <button type="button" class:on={view === 'all'} aria-pressed={view === 'all'} onclick={() => setView('all')} title="Every field, tab by tab">All fields</button>
       </div>
     {/if}
   </header>
@@ -481,6 +503,7 @@
   :global(.was-pop) p { margin: 0; font-weight: 700; }
   :global(.was-pop) ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; max-height: 240px; overflow: auto; }
   :global(.was-pop) code { font: 12px var(--font-mono); background: var(--surface-2); padding: 1px 5px; border-radius: 6px; }
+  :global(.was-pop) .still { color: var(--warn); font-weight: 700; }
   :global(.was-pop) .go { display: flex; justify-content: flex-end; gap: 6px; }
   :global(.was-pop > .btn) { justify-self: start; }
   :global(.more-pop) { width: min(300px, calc(100vw - 16px)); display: grid; gap: 2px; }

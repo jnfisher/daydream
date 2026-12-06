@@ -12,6 +12,8 @@
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
   import BookText from '@lucide/svelte/icons/book-text';
   import Calculator from '@lucide/svelte/icons/calculator';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Coins from '@lucide/svelte/icons/coins';
   import Combine from '@lucide/svelte/icons/combine';
   import Crown from '@lucide/svelte/icons/crown';
   import Database from '@lucide/svelte/icons/database';
@@ -44,7 +46,9 @@
   import Wrench from '@lucide/svelte/icons/wrench';
   import type { Component } from 'svelte';
   import { tick } from 'svelte';
+  import { api } from '../api';
   import Health from '../shell/Health.svelte';
+  import { app } from '../shell/state.svelte';
   import Sky from '../shell/Sky.svelte';
   import { GROUPS, search, toolById, toolHref, type Group, type Tool } from './catalogue';
   import { isList } from './reports';
@@ -54,7 +58,7 @@
     lasso: Lasso, scan: ScanSearch, tree: ListTree, layers: Layers, users: Users, workflow: Workflow, book: BookText,
     swap: ArrowRightLeft, download: Download, database: Database, drive: HardDriveDownload, server: Server, file: FileText,
     timer: Timer, store: Store, merge: Merge, refresh: RefreshCw, swords: Swords, calculator: Calculator, dashed: SquareDashed,
-    scissors: Scissors, trash: Trash, hash: Hash, lock: Lock,
+    scissors: Scissors, trash: Trash, hash: Hash, lock: Lock, coins: Coins,
   };
 
   /** The tools that are one of the world's fixes. */
@@ -80,6 +84,29 @@
   let page = $state<HTMLDivElement | undefined>();
 
   const found = $derived(search(q));
+  /** Advanced is folded away until asked for (a search shows what it finds there). */
+  let advanced = $state(false);
+
+  /** How many health checks found news (not what came with the game, or was left alone): the
+   * line above the cards. */
+  let wrong = $state<number | null>(null);
+  $effect(() => {
+    void app.changes;
+    void app.current;
+    if (open || app.route.place !== 'workshop') return;
+    let gone = false;
+    api
+      .health()
+      .then((r) => {
+        if (!gone) wrong = r.checks.filter((c) => c.id !== 'limited' && c.new.records).length;
+      })
+      .catch(() => {
+        if (!gone) wrong = null;
+      });
+    return () => {
+      gone = true;
+    };
+  });
 
   /** Shows the cards (scrolled to a group, if `rest` names one) or a tool's page. */
   export function show(rest: string[]): void {
@@ -91,6 +118,7 @@
     const group = GROUPS.find((g) => g.id === (id === 'lists' ? 'find' : id));
     if (group) {
       q = '';
+      if (group.id === 'advanced') advanced = true;
       void tick().then(() => {
         const el = page?.querySelector<HTMLElement>(`#ws-${group.id}`);
         el?.scrollIntoView({ block: 'start' });
@@ -134,14 +162,18 @@
         <div class="words">
           <h1>{t.name}</h1>
           <p>{t.about}</p>
-          {#if t.was.length}<p class="was">In NMR: {#each t.was as w (w)}<span>{w}</span>{/each}</p>{/if}
+          {#if t.was.length}<p class="was">Also called: {#each t.was as w (w)}<span>{w}</span>{/each}</p>{/if}
         </div>
       </div>
     </header>
 
     <section class="card body">
       {#key `${t.id}/${sub.join('/')}`}
-        {#if FIXES.has(t.id)}
+        {#if t.id === 'health'}
+          <Health place="workshop" full />
+        {:else if t.id === 'xp'}
+          {@render lazy('XpGold')}
+        {:else if FIXES.has(t.id)}
           {@render lazy('Fixes', { id: t.id })}
         {:else if t.id === 'scale'}
           {@render lazy('Scale')}
@@ -188,51 +220,56 @@
         </div>
         <label class="find">
           <Search size={16} />
-          <input type="search" placeholder="Find a tool. NMR’s names work too." aria-label="Find a tool" bind:value={q} />
+          <input type="search" placeholder="Find a tool. Older names work too." aria-label="Find a tool" bind:value={q} />
         </label>
       </div>
     </header>
 
+    {#if !q.trim() && wrong != null}
+      <a class="hline" class:fine={!wrong} href="#/workshop/health">
+        <HeartPulse size={16} />
+        <b>{wrong ? `Health: ${wrong} ${wrong === 1 ? 'thing' : 'things'} to look at` : 'Health: all good'}</b>
+        <span>Every check, and the records it found</span>
+        <ArrowRight size={15} class="away" />
+      </a>
+    {/if}
+
+    {#snippet cards(group: Group, tools: Tool[])}
+      <div class="cards" class:big={group.id === 'popular'}>
+        {#each tools as t (t.id)}
+          <a class="tcard" href={toolHref(t)}>
+            <span class="top">
+              <span class="ic tone-{t.tone}">{@render icon(t, group.id === 'popular' ? 20 : 17)}</span><b>{t.name}</b>
+              {#if t.href}<ArrowRight size={15} class="away" />{/if}
+            </span>
+            <p>{t.about}</p>
+            {#if t.was.length}<span class="was">Also called: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
+          </a>
+        {/each}
+      </div>
+    {/snippet}
+
     {#each found as { group, tools } (group.id)}
       <section class="grp" id="ws-{group.id}" aria-labelledby="ws-{group.id}-h">
-        <div class="grp-h">
-          <h2 id="ws-{group.id}-h">{group.title}</h2>
-          <span>{group.about}</span>
-        </div>
-        {#if group.id === 'health'}
-          <section class="card hpanel" aria-label="Health checks"><Health place="workshop" full /></section>
+        {#if group.id === 'advanced' && !q.trim()}
+          <button type="button" class="grp-h fold" aria-expanded={advanced} aria-controls="ws-advanced-cards" onclick={() => (advanced = !advanced)}>
+            <ChevronRight size={18} class={advanced ? 'turned' : ''} />
+            <h2 id="ws-{group.id}-h">{group.title}</h2>
+            <span>{group.about}</span>
+          </button>
+          {#if advanced}<div id="ws-advanced-cards">{@render cards(group, tools)}</div>{/if}
+        {:else}
+          <div class="grp-h">
+            <h2 id="ws-{group.id}-h">{group.title}</h2>
+            <span>{group.about}</span>
+          </div>
+          {@render cards(group, tools)}
         {/if}
-        <div class="cards">
-          {#each tools as t (t.id)}
-            {#if t.later}
-              <div class="tcard later">
-                <span class="top"><span class="ic tone-{t.tone}">{@render icon(t, 17)}</span><b>{t.name}</b><span class="pill">later</span></span>
-                <p>{t.about}</p>
-                {#if t.was.length}<span class="was">In NMR: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
-              </div>
-            {:else}
-              <a class="tcard" href={toolHref(t)}>
-                <span class="top">
-                  <span class="ic tone-{t.tone}">{@render icon(t, 17)}</span><b>{t.name}</b>
-                  {#if t.href}<ArrowRight size={15} class="away" />{/if}
-                </span>
-                <p>{t.about}</p>
-                {#if t.was.length}<span class="was">In NMR: {#each t.was as w (w)}<s>{w}</s>{/each}</span>{/if}
-              </a>
-            {/if}
-          {/each}
-        </div>
       </section>
     {:else}
       <p class="none">No tool goes by “{q.trim()}”. Try a word from what it does, such as <b>experience</b>, <b>shops</b> or <b>rooms</b>.</p>
     {/each}
 
-    {#if !q.trim()}
-      <section class="grp">
-        <div class="grp-h"><h2>Retired</h2><span>Not needed in a web page.</span></div>
-        <p class="retired">Cascade, Close All, Minimize All, Restore All and UnDock from NMR’s Window menu: every place is its own page now, and records open beside whatever you are doing.</p>
-      </section>
-    {/if}
   {/if}
 </div>
 
@@ -249,7 +286,22 @@
   .find input { width: 100%; height: 42px; padding-left: 36px; border-radius: 14px; background: var(--surface); font-weight: 700; }
   .grp { margin-top: 26px; scroll-margin-top: 14px; border-radius: 22px; }
   .grp.glow { animation: glow 1.6s ease-out; }
-  .hpanel { margin-bottom: 12px; padding: 8px 16px; }
+  .hline { margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--warn-bg); color: var(--ink); text-decoration: none; }
+  .hline.fine { background: var(--ok-bg); }
+  .hline :global(svg) { flex: none; }
+  .hline b { font-weight: 800; font-size: 14px; }
+  .hline span { color: var(--ink-2); font-weight: 700; font-size: 12.5px; }
+  .hline :global(.away) { margin-left: auto; color: var(--ink-3); }
+  .hline:hover { border-color: var(--outline); }
+  .hline:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .fold { width: 100%; border: 0; background: none; box-shadow: none; padding: 4px 0; min-height: 0; height: auto; cursor: pointer; text-align: left; color: var(--ink); justify-content: flex-start; }
+  .fold :global(svg) { align-self: center; transition: transform .15s; color: var(--ink-3); flex: none; }
+  .fold :global(svg.turned) { transform: rotate(90deg); }
+  .fold:hover h2 { text-decoration: underline; }
+  .cards.big { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .cards.big .tcard { border: var(--stroke) solid var(--outline); box-shadow: 0 3px 0 var(--shadow); padding: 16px; }
+  .cards.big .tcard b { font-size: 17px; }
+  .cards.big .ic { width: 40px; height: 40px; border-radius: 13px; }
   .bad { color: var(--bad); font-weight: 700; }
   @keyframes glow { from { box-shadow: 0 0 0 6px var(--focus); } }
   @media (prefers-reduced-motion: reduce) { .grp.glow { animation: none; } }
@@ -266,8 +318,6 @@
   .tcard p { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
   .was { font: 700 11px/1.35 var(--font-ui); color: var(--ink-3); margin-top: auto; padding-top: 4px; }
   .was :is(s, span) { text-decoration: none; background: var(--surface-2); border-radius: 6px; padding: 0 5px; white-space: nowrap; display: inline-block; margin: 1px 0 1px 4px; }
-  .tcard.later { border-style: dashed; background: var(--surface-2); }
-  .tcard.later .pill { margin-left: auto; }
   .ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; }
   .ic.big { width: 56px; height: 56px; border-radius: 17px; border: var(--stroke) solid var(--outline); box-shadow: 0 3px 0 var(--shadow); }
   .tone-lilac { background: var(--lilac-2); color: var(--lilac-ink); }
@@ -279,8 +329,7 @@
   .tone-teal { background: var(--teal-2); color: var(--teal-ink); }
   .tone-plain { background: var(--surface-3); color: var(--ink-2); }
   .tone-bad { background: var(--bad-bg); color: var(--bad); }
-  .none, .retired { color: var(--ink-2); font-weight: 700; font-size: 13px; margin: 26px 0 0; }
-  .retired { margin: 0; }
+  .none { color: var(--ink-2); font-weight: 700; font-size: 13px; margin: 26px 0 0; }
   .tool-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
   .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--ink-3); }
   .crumbs a { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-2); text-decoration: none; border-radius: 8px; padding: 2px 4px; }

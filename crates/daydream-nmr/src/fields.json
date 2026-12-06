@@ -284,7 +284,7 @@
      "links": "Items"
     },
     "Para2": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked (the game locks it again at start)"
     },
     "Para3": {
      "means": "added to the pick-lock chance"
@@ -336,7 +336,7 @@
    },
    "7": {
     "Para1": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked"
     },
     "Para2": {
      "means": "added to the bash and pick-lock chances (above 0 it never locks)"
@@ -382,7 +382,7 @@
    },
    "11": {
     "Para1": {
-     "means": "the lock state"
+     "means": "the lock state: 0 open, 1 shut, 2 locked"
     },
     "Para2": {
      "means": "added to the bash and pick-lock chances (above 0 it never locks)"
@@ -528,7 +528,8 @@
      "options": "WEAPON"
     },
     "Cost Type": {
-     "options": "COST_TYPE"
+     "options": "COST_TYPE",
+     "note": "The coin Cost is counted in (0 copper to 4 runic); shops add their MarkUp."
     },
     "Hit Msg": {
      "ref": "Messages"
@@ -553,6 +554,12 @@
     },
     "Read Msg": {
      "links": "Textblocks"
+    },
+    "Uses": {
+     "note": "Charges: a key or food loses one each use and is gone at 0; -1 never runs out."
+    },
+    "Gettable": {
+     "note": "1 lets players pick it up; 0 keeps it where it lies (signs, fixtures)."
     }
    }
   },
@@ -636,6 +643,14 @@
     },
     "Talk Txt": {
      "links": "Textblocks"
+    },
+    "Game Limit": {
+     "note": "How many of this monster may be alive at once across the game; 0 no limit. With 1 it is one of a kind: once killed it comes back only after its Regen Time, and one never yet killed carries all its items.",
+     "source": "silvermere-engine/src/monsters/generate.rs"
+    },
+    "Regen Time": {
+     "note": "For a monster with Game Limit 1: about how many hours after it is killed before it can spawn again (give or take an eighth); 0 straight away.",
+     "source": "silvermere-rules/src/spawn.rs (unique_wait_minutes)"
     }
    },
    "note": "Rooms spawn a monster when its Group equals the room's Mon Type and its Index lies within the room's Min Index to Max Index (a Max Index of 0 spawns nothing). Its messages are rows of the Messages table, three lines each; one row often serves several purposes (lines 1-2 a hit, line 3 a death), and stock rows can name the creature they were written for, so read a row before reusing it, and give a new monster its own rows."
@@ -707,6 +722,38 @@
     },
     "Item #": {
      "ref": "Items"
+    },
+    "MarkUp": {
+     "note": "Percent added to an item's Cost in this shop's prices.",
+     "source": "silvermere-engine/src/shops"
+    },
+    "Max #": {
+     "note": "The most of the item the shop stocks; restocking stops there. 0 makes the slot a recycler: it sells only what players sold to it.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Normal #": {
+     "note": "How many are in stock now (live state, kept by silvermere once the shop is published); a new shop starts with this many.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen Time #": {
+     "note": "Minutes between restock rolls for the slot.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen Number#": {
+     "note": "How many are added on a restock roll that succeeds, up to Max #.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Regen %#": {
+     "note": "The chance in percent that a restock roll adds stock; 100 always.",
+     "source": "silvermere-engine/src/shops/mod.rs (restock_items)"
+    },
+    "Min Lvl": {
+     "note": "Training shops: the lowest level trained here. Other shops ignore it.",
+     "source": "silvermere-engine/src/progression/train.rs"
+    },
+    "Max Lvl": {
+     "note": "Training shops: the highest level trained here. Other shops ignore it.",
+     "source": "silvermere-engine/src/progression/train.rs"
     }
    }
   },
@@ -714,11 +761,13 @@
    "columns": {
     "Type": {
      "options": "ROOM_TYPE",
-     "note": "Arena (2): Max Index is also the highest player level let in, so 0 keeps everyone out; use 32767 for no cap. Lair (3): fills up with monsters whenever no player is in it. Only Normal and Arena rooms spawn while players stand in them.",
-     "source": "silvermere-engine/src/movement/move_user.rs (user_allowed_in_room), silvermere-engine/src/monsters/spawn_pass.rs"
+     "note": "What kind of room it is, which decides how it spawns. Normal (0) and Arena (2) rooms spawn one monster at a time while the players there outnumber the monsters (a 5% chance every 5 seconds; 90% in an arena), up to Max Regen. A Lair (3) fills right up to Max Regen at once: when the game starts, and whenever a player is in it or next to it. A Shop (1) room opens its Shop Number and fills only when the game starts. Other types never spawn. Arena (2): Max Index is also the highest player level let in, so 0 keeps everyone out; use 32767 for no cap.",
+     "source": "silvermere-engine/src/monsters/spawn_pass.rs, silvermere-engine/src/monsters/mod.rs (preload_room), silvermere-engine/src/movement/move_user.rs (user_allowed_in_room)"
     },
     "Shop Number": {
-     "ref": "Shops"
+     "ref": "Shops",
+     "note": "The shop players buy and sell at here. The game opens it only when the room's Type is Shop (1); other types ignore it.",
+     "source": "silvermere-engine/src/commands/shop.rs"
     },
     "Type #": {
      "options": "EXIT_TYPE",
@@ -726,50 +775,55 @@
     },
     "Perm NPC": {
      "ref": "Monsters",
-     "note": "A monster made here whenever it is not alive and a player comes in.",
-     "source": "silvermere-engine/src/movement/move_user.rs"
+     "note": "A monster that always belongs here: made when the game starts and again whenever it is not alive and a player comes in, whatever Max Regen says.",
+     "source": "silvermere-engine/src/movement/move_user.rs, silvermere-engine/src/monsters/mod.rs (preload_room)"
     },
     "Mon Type": {
      "options": "MONSTER_GROUP",
-     "note": "The monster Group this room spawns from.",
+     "note": "The monster group this room spawns from (Group 1 to Group 30 are values 6 to 35). Each spawn picks among the monsters whose Group is this one and whose Index lies from Min Index to Max Index; the card's What spawns here lists them, with the chance of each.",
      "source": "silvermere-rules/src/spawn.rs (pool)"
     },
     "Placed Item #": {
-     "ref": "Items"
+     "ref": "Items",
+     "note": "An item put back in the room when the game starts, if it is not lying there already: in view when it can be picked up or has Visible Placed Item, hidden otherwise. Room Item # is what lies here now.",
+     "source": "silvermere-engine/src/monsters/mod.rs (preload_placed_items)"
     },
     "Room Item #": {
-     "ref": "Items"
+     "ref": "Items",
+     "note": "An item lying here now (live state: players take and drop them). A new room starts with these; to keep an item coming back, also set it as a Placed Item #."
     },
     "Hidden Item #": {
      "ref": "Items",
      "note": "An item found by searching the room."
     },
     "Spell": {
-     "ref": "Spells"
+     "ref": "Spells",
+     "note": "A spell the room casts on each player in it, about every 6 seconds (every other medium cycle); with Attributes 32 also as they come in. 0 none.",
+     "source": "silvermere-engine/src/cycles/medium.rs, silvermere-engine/src/movement/move_user.rs"
     },
     "Min Index": {
-     "note": "Lowest monster Index spawned here; 0 means no lower limit.",
+     "note": "The lowest monster Index this room spawns from its Mon Type group; 0 means no lower limit.",
      "source": "silvermere-rules/src/spawn.rs (pool)"
     },
     "Max Index": {
-     "note": "Highest monster Index spawned here; 0 spawns nothing from the group, since a pick from the group needs one. In an arena it is also the highest player level let in.",
+     "note": "The highest monster Index this room spawns from its Mon Type group. 0 spawns nothing from the group, as the game needs one to pick from. In an arena it is also the highest player level let in.",
      "source": "silvermere-engine/src/monsters/generate.rs, silvermere-rules/src/spawn.rs (pool), silvermere-engine/src/movement/move_user.rs"
     },
     "Max Regen": {
-     "note": "The most monsters the room holds before it stops spawning (its Perm NPC aside); 0 spawns none.",
-     "source": "silvermere-engine/src/monsters/generate.rs"
+     "note": "The most monsters the room holds before it stops spawning (its Perm NPC aside); 0 spawns none. A lair fills right up to it; a normal room adds one now and then while players outnumber the monsters.",
+     "source": "silvermere-engine/src/monsters/generate.rs, silvermere-engine/src/monsters/spawn_pass.rs"
     },
     "Delay": {
-     "note": "Minutes after the last kill here before the room spawns again; 0 uses the game's default. Arenas ignore it.",
+     "note": "Minutes after the last kill here before the room spawns again; 0 uses the game's default wait. Arenas ignore it.",
      "source": "silvermere-engine/src/monsters/generate.rs, silvermere-rules/src/spawn.rs (regen_blocked)"
     },
     "Control Room": {
-     "note": "A room on this map whose Max Area caps how many monsters the rooms it controls spawn between them; 0 none.",
+     "note": "A room on this map whose Max Area caps how many monsters the rooms naming it spawn between them; 0 none. Used to keep a whole area from filling up.",
      "source": "silvermere-engine/src/monsters/generate.rs",
      "links": "Rooms"
     },
     "Max Area": {
-     "note": "For a control room: the most monsters spawned across the rooms it controls.",
+     "note": "For a control room (one other rooms name as their Control Room): the most monsters spawned across those rooms at once. Unused on a room nothing names.",
      "source": "silvermere-engine/src/monsters/generate.rs"
     },
     "Death Room": {
@@ -806,8 +860,72 @@
     },
     "Command Text": {
      "links": "Textblocks",
-     "note": "The text block of what players can type here: each line is words:clauses, its words matched against the typed line (| between alternatives, a * lets the rest be cut short), and the lines that match run in turn until one runs through.",
-     "source": "silvermere-engine/src/scripts/special.rs (room_command, perform_special_command)"
+     "note": "The text block of what players can type here: each line is words:clauses, its words matched against the typed line (| between alternatives, a * lets the rest be cut short), and the lines that match run in turn until one runs through. On a shop room, BUY runs it too after buying, and a buy no line matches is also said aloud (\"You say ...\"), so put a quest giver's commands in a room without a shop.",
+     "source": "silvermere-engine/src/scripts/special.rs (room_command, perform_special_command), silvermere-engine/src/commands/shop.rs (cmd_buy)"
+    },
+    "Map Number": {
+     "note": "The map the room is on. With Room Number it is the room's key: exits and other rooms name it by these two."
+    },
+    "Room Number": {
+     "note": "The room's number on its map."
+    },
+    "Name": {
+     "note": "The room's name, shown first when players look or walk in."
+    },
+    "Desc #": {
+     "note": "A line of what players see when they look (Desc 0 to Desc 6, in order)."
+    },
+    "Gang House Number": {
+     "note": "The gang house this room is part of: 0 none, 1 Red, 2 Orange, 3 Yellow, 4 Green, 5 Violet, and so on. A gang shop's room names its house here.",
+     "source": "silvermere-engine/src/commands/gang.rs (gang_shop_here)"
+    },
+    "Light": {
+     "note": "How lit the room is, before the light players carry is added: 0 to 199 is regular light, 200 to 899 daylight, 900 and over blinding; below 0 is dim, below -100 barely visible, below -150 very dark and below -200 pitch black.",
+     "source": "silvermere-engine/src/display/light.rs"
+    },
+    "AnsiMap": {
+     "note": "The ANSI map file the MAP command shows here; blank for none.",
+     "source": "silvermere-engine/src/commands/info.rs"
+    },
+    "Attributes": {
+     "note": "The room's flags, added together: 1 protected, 2 patrolled, 4 owned, 8 its Perm NPC is alive (the game keeps this one), 16 items here are cleared at cleanup, 32 its Spell is also cast on players as they come in, 64 a gang house.",
+     "source": "silvermere-types/src/flags.rs (RoomFlags)"
+    },
+    "Runic": {
+     "note": "Runic coins lying here now (live state: players pick them up)."
+    },
+    "InvisRunic": {
+     "note": "Runic coins hidden here, found by searching."
+    },
+    "Platinum": {
+     "note": "Platinum coins lying here now (live state: players pick them up)."
+    },
+    "InvisPlatinum": {
+     "note": "Platinum coins hidden here, found by searching."
+    },
+    "Gold": {
+     "note": "Gold coins lying here now (live state: players pick them up)."
+    },
+    "InvisGold": {
+     "note": "Gold coins hidden here, found by searching."
+    },
+    "Silver": {
+     "note": "Silver coins lying here now (live state: players pick them up)."
+    },
+    "InvisSilver": {
+     "note": "Silver coins hidden here, found by searching."
+    },
+    "Copper": {
+     "note": "Copper coins lying here now (live state: players pick them up)."
+    },
+    "InvisCopper": {
+     "note": "Copper coins hidden here, found by searching."
+    },
+    "Hidden Item # USES": {
+     "note": "Uses left on each."
+    },
+    "Hidden Item # QTY": {
+     "note": "How many of the item are hidden here."
     }
    },
    "note": "A room is keyed by Map Number and Room Number. Exits, Death Room, Exit Room and Control Room name rooms on the same map. A room spawns monsters whose Group equals its Mon Type and whose Index lies from Min Index to Max Index, up to Max Regen at a time; a Max Index of 0 spawns nothing."
@@ -860,6 +978,10 @@
      "links": "Textblocks",
      "note": "Of a monster's talk block (its Greet Txt), the text it says when greeted. Of a text a monster shows when asked about something, the block then run as a whole. Nothing else reads it.",
      "source": "silvermere-engine/src/commands/ask_greet.rs (ask_monster_a_question)"
+    },
+    "Data": {
+     "note": "The block's text or script, as describe_table's script section reads it. A long block goes on in the next Part #.",
+     "source": "crates/daydream-nmr/src/script.rs"
     }
    }
   }
@@ -979,7 +1101,7 @@
   },
   "28": {
    "name": "Magical",
-   "note": "Defines the magical potency of an item. Witchunters cannot use items with this flag. To make a non-magical item hit highly magical creatures, use the HitMagic flag."
+   "note": "Defines the magical potency of an item. Witchunters cannot use items with this flag. To make a non-magical item hit highly magical creatures, use the HitMagic flag. On a monster, it is how magical a weapon must be to hit it (after the attacker's HitMagic): a monster with Magical 1 cannot be hit with fists or an ordinary weapon, so leave it off low-level monsters."
   },
   "29": {
    "name": "Punch",

@@ -1,5 +1,6 @@
 // Page helpers for the places around the Library: Home, the Ctrl+K palette, the record open
-// beside the page, Compare, a card's problems, Story, the Combat lab, and the theme menu.
+// beside the page, Compare, a card's problems, Story, the Combat lab, the theme menu, what a
+// room spawns, and a field's (i).
 // As in app.ts: reach the UI through these, so a change to the markup is fixed here once.
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -83,6 +84,41 @@ export class Inspector {
   async close() {
     await this.root.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(this.root).toBeHidden();
+  }
+}
+
+/** What a room spawns (web/src/library/RoomSpawns.svelte): a room card's "What spawns here", and
+ * the same at the top of the inspector beside the map. `scope` is the card or the inspector. */
+export class RoomSpawnsView {
+  readonly root: Locator;
+  constructor(scope: Locator) {
+    this.root = scope.locator('.rspawns');
+  }
+  /** The monsters it may spawn. */
+  get table(): Locator {
+    return this.root.getByRole('table', { name: 'What spawns here' });
+  }
+  get rows(): Locator {
+    return this.table.locator('tbody tr');
+  }
+  /** A monster's row, by its name. */
+  row(name: string): Locator {
+    return this.rows.filter({ has: this.root.page().getByRole('button', { name, exact: true }) });
+  }
+  /** The chance a row shows, as a number of percent (`36%` is 36). */
+  async chance(name: string): Promise<number> {
+    const t = (await this.row(name).locator('td').nth(2).innerText()).trim();
+    return t.startsWith('under') ? 0 : Number.parseFloat(t);
+  }
+}
+
+/** A field's (i) (web/src/library/FieldHelp.svelte), by the field's label, and the note it opens. */
+export class FieldHelp {
+  readonly button: Locator;
+  readonly pop: Locator;
+  constructor(scope: Locator, label: string) {
+    this.button = scope.getByRole('button', { name: `What ${label} means`, exact: true }).first();
+    this.pop = scope.page().locator('.help-pop');
   }
 }
 

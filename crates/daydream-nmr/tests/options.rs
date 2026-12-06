@@ -205,6 +205,25 @@ fn the_parts_past_a_text_blocks_last_go() {
 }
 
 #[test]
+fn a_blocks_parts_need_not_be_together_in_the_file() {
+    // a table edited by hand: 7's part 1 comes after 9's rows
+    let dir = tempfile::tempdir().unwrap();
+    let (realm, mut file) = text_blocks(dir.path());
+    let t = &mut file.tables[0];
+    let mut late = t.rows[0].clone();
+    let part = t.columns.iter().position(|c| c == "Part #").unwrap();
+    late[part] = Value::Long(1);
+    t.rows.push(late);
+    let opts = ImportOptions {
+        extra_parts: true,
+        ..ImportOptions::default()
+    };
+    // only 7's part 2 and 9's part 1 go; 7's part 1 is the file's
+    assert_eq!(import(&realm, &file, &opts).unwrap()[0].deleted, 2);
+    assert_eq!(text_block_count(dir.path()), 3);
+}
+
+#[test]
 fn nmr_leaves_the_last_text_blocks_parts() {
     let dir = tempfile::tempdir().unwrap();
     let (realm, file) = text_blocks(dir.path());

@@ -187,7 +187,7 @@
     <section class="card classic">
       <button type="button" class="fold" aria-expanded={classic} onclick={() => (classic = !classic)}>
         <h2>Quest Organizer</h2>
-        <span class="faint">NMR's tree of quests, from a quest file</span>
+        <span class="faint">A tree of quests, from a quest file</span>
         <ChevronDown size={16} class={classic ? 'turned' : ''} />
       </button>
       {#if classic}<div use:organizer></div>{/if}

@@ -29,6 +29,20 @@ export class Draft {
     this.opened = {};
   }
 
+  /** The record as it is now, read again after someone else changed it, keeping what was
+   * typed into the inputs edited here (so a second Save puts those over the new record). */
+  rebase(row: Row) {
+    const mine = Object.keys(this.changed());
+    const typed = Object.fromEntries(mine.map((c) => [c, this.edits[c]!]));
+    this.row = row;
+    this.edits = { ...Object.fromEntries(Object.entries(row.values).map(([k, v]) => [k, shown(v)])), ...typed };
+  }
+
+  /** What the record held, as read, in each column edited here: a save's `expect`. */
+  expected(): Record<string, Cell> {
+    return Object.fromEntries(Object.keys(this.changed()).map((c) => [c, this.row?.values[c] ?? null]));
+  }
+
   column(col: string): ColumnInfo | undefined {
     return this.columns.get(col);
   }
@@ -91,12 +105,14 @@ export class Draft {
     return !!this.row && col in this.edits && this.typed(col) !== shown(this.row.values[col]);
   }
 
-  /** The edited columns, as the server takes them. */
+  /** The edited columns, as the server takes them: a blank number as 0. */
   changed(): Record<string, Cell> {
     const out: Record<string, Cell> = {};
     if (!this.row) return out;
     for (const [col, typed] of Object.entries(this.edits)) {
-      if (typed !== shown(this.row.values[col])) out[col] = toWire(typed);
+      if (typed === shown(this.row.values[col])) continue;
+      // a blank number is 0, as get() reads it (the server takes no empty number)
+      out[col] = this.isNumber(col) ? (typed.trim() === '' ? 0 : typed) : toWire(typed);
     }
     return out;
   }

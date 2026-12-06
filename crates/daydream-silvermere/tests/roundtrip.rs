@@ -39,6 +39,21 @@ async fn out_and_back(set: LayoutSet, postgres: bool) {
         assert_eq!((t.inserted, t.deleted), (30, 0), "{}", quiet(&r));
     }
 
+    // out again: every row is already silvermere's, junk and all
+    let dry = ExportOptions {
+        dry_run: true,
+        ..ExportOptions::default()
+    };
+    let again = export(&realm, &url, &dry).await.unwrap();
+    for t in &again {
+        assert_eq!(
+            (t.inserted, t.updated, t.unchanged),
+            (0, 0, 30),
+            "{}",
+            quiet(&again)
+        );
+    }
+
     // back into the realm it came from: nothing changes
     let back = import(&realm, &url, &ImportOptions::default())
         .await
@@ -355,7 +370,10 @@ async fn deleted_records_leave_silvermere_too() {
         let r = export(&realm, &url, &ExportOptions::default())
             .await
             .unwrap();
-        assert_eq!((r[0].table, r[0].deleted, r[0].updated), ("rooms", 1, 5));
+        assert_eq!(
+            (r[0].table, r[0].deleted, r[0].updated, r[0].unchanged),
+            ("rooms", 1, 0, 5)
+        );
         assert_eq!(info(&url).await.unwrap().tables[0], ("rooms", 5));
         let back = import(&realm, &url, &ImportOptions::default())
             .await
@@ -393,10 +411,31 @@ async fn live_state_is_kept_unless_reset() {
                 .unwrap();
             n
         };
-        export(&realm, &url, &ExportOptions::default())
+        // the state silvermere keeps is no change to report
+        let dry = ExportOptions {
+            dry_run: true,
+            ..ExportOptions::default()
+        };
+        let r = export(&realm, &url, &dry).await.unwrap();
+        assert!(r.iter().all(|t| t.updated == 0), "{}", quiet(&r));
+        let r = export(&realm, &url, &ExportOptions::default())
             .await
             .unwrap();
+        assert!(r.iter().all(|t| t.updated == 0), "{}", quiet(&r));
         assert_eq!(copper().await, 777);
+        // but a reset is: it rewrites the rooms' state
+        let r = export(
+            &realm,
+            &url,
+            &ExportOptions {
+                state: State::Reset,
+                dry_run: true,
+                ..ExportOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(r[0].updated, 4, "{}", quiet(&r));
         let reset = ExportOptions {
             state: State::Reset,
             ..ExportOptions::default()
@@ -407,7 +446,39 @@ async fn live_state_is_kept_unless_reset() {
     }
 }
 
-/// A running silvermere holds the writer guard: nothing is read or written.
+/// An export reports as changed only the rows whose content differs from silvermere's.
+#[tokio::test]
+async fn an_export_counts_only_what_changed() {
+    for pg in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        random_realm(dir.path(), LayoutSet::Dos, 8, 11);
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
+        let realm = Realm::open(dir.path()).unwrap();
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        sqlx::any::install_default_drivers();
+        let pool = sqlx::AnyPool::connect(&url).await.unwrap();
+        sqlx::query("UPDATE items SET name = 'changed in silvermere' WHERE number = 3")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        let items = r.iter().find(|t| t.table == "items").unwrap();
+        assert_eq!((items.updated, items.unchanged), (1, 7), "{}", quiet(&r));
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        assert!(r.iter().all(|t| t.updated == 0), "{}", quiet(&r));
+    }
+}
+
+/// A running silvermere holds the writer guard: nothing is written, and on PostgreSQL
+/// nothing is read (a SQLite file is read from a copy, `users.rs`).
 #[tokio::test]
 async fn a_running_silvermere_is_left_alone() {
     for pg in backends() {
@@ -430,10 +501,13 @@ async fn a_running_silvermere_is_left_alone() {
             .await
             .unwrap_err();
         assert!(matches!(e, Error::Running { .. }), "{e}");
-        let e = import(&realm, &url, &ImportOptions::default())
-            .await
-            .unwrap_err();
-        assert!(matches!(e, Error::Running { .. }), "{e}");
+        let read = import(&realm, &url, &ImportOptions::default()).await;
+        if pg {
+            let e = read.unwrap_err();
+            assert!(matches!(e, Error::Running { .. }), "{e}");
+        } else {
+            read.unwrap();
+        }
         assert!(info(&url).await.unwrap().running.is_some());
         held.release().await;
         import(&realm, &url, &ImportOptions::default())

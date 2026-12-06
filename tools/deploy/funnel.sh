@@ -11,9 +11,16 @@
 #
 # Settings, from the environment or ~/.config/daydream/deploy.env:
 #   DAYDREAM_HOME         where the source and realm live (default ~/.local/share/daydream)
-#   DAYDREAM_REF          the branch, tag or commit to build (default: main)
+#   DAYDREAM_INSTALL      source: build from source (the default here); release: download a
+#                         GitHub release's binary instead, no Rust or compiler needed (the
+#                         default with DAYDREAM_TAILNET_ONLY=1, i.e. tailnet.sh)
+#   DAYDREAM_RELEASE      with release: latest (default) or a tag such as v0.2.0
+#   DAYDREAM_REF          with source: the branch, tag or commit to build (default: main)
 #   DAYDREAM_REPO         the repository (default: https://github.com/jnfisher/daydream.git)
 #   DAYDREAM_FUNNEL_PORT  the public HTTPS port: 443 (default), 8443 or 10000
+#   DAYDREAM_TAILNET_ONLY 1: no Funnel and no `tailscale serve`; daydream listens on this
+#                         machine's tailnet address (tailscale ip -4) at DAYDREAM_PORT, so
+#                         only your own tailnet reaches it, at http://<machine>:DAYDREAM_PORT
 #   DAYDREAM_PORT         the local port daydream listens on (default 7340)
 #   DAYDREAM_RESET_REALM  1: move the realm aside and convert the stock world again
 #   DAYDREAM_NEW_TOKEN    1: make a new access token (every browser and connector then needs it)
@@ -21,8 +28,9 @@
 #   DAYDREAM_UPDATE_EVERY how often `auto-update on` checks: 15min (default), 1h, 30m, 600s
 #
 #   funnel.sh                 set up, or redo the whole setup
-#   funnel.sh update          pull DAYDREAM_REF; when it moved, rebuild and restart (quick no-op
-#                             otherwise). Keeps the realm, token, port and funnel.
+#   funnel.sh update          pull DAYDREAM_REF (or look for a newer release); when it moved,
+#                             rebuild or download and restart (quick no-op otherwise). Keeps
+#                             the realm, token, port and funnel.
 #   funnel.sh auto-update on  run `update` on a timer (systemd timer or launchd agent); `off` stops it
 #   funnel.sh off             stop the funnel, the service and auto-update (realm and token stay)
 #
@@ -58,6 +66,13 @@ LISTEN=127.0.0.1:$PORT
 FPORT=${DAYDREAM_FUNNEL_PORT:-443}
 UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 case "$FPORT" in 443|8443|10000) ;; *) die "DAYDREAM_FUNNEL_PORT must be 443, 8443 or 10000 (Funnel's ports)" ;; esac
+TAILNET_ONLY=${DAYDREAM_TAILNET_ONLY:-0}
+case "$TAILNET_ONLY" in 0|1) ;; *) die "DAYDREAM_TAILNET_ONLY must be 0 or 1" ;; esac
+if [ "$TAILNET_ONLY" = 1 ]; then INSTALL=${DAYDREAM_INSTALL:-release}; else INSTALL=${DAYDREAM_INSTALL:-source}; fi
+case "$INSTALL" in source|release) ;; *) die "DAYDREAM_INSTALL must be source or release" ;; esac
+RELEASE=${DAYDREAM_RELEASE:-latest}
+# The GitHub repository releases (and this script, for release installs) come from.
+GH=${DAYDREAM_GITHUB:-jnfisher/daydream}
 
 OS=$(uname -s)
 case "$OS" in Linux | Darwin) ;; *) die "this script knows Linux and macOS only" ;; esac
@@ -85,6 +100,13 @@ ts_funnel() {
         sudo "$TS" funnel "$@"
     fi
 }
+
+# Tailnet only: daydream listens on this machine's tailnet address (needed by `update` too).
+TSIP=
+if [ "$TAILNET_ONLY" = 1 ] && [ -n "$TS" ]; then
+    TSIP=$("$TS" ip -4 2>/dev/null | head -n1 || true)
+    [ -z "$TSIP" ] || LISTEN=$TSIP:$PORT
+fi
 
 # The absolute path of a file, without `readlink -f` (older macOS has none).
 abspath() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd -P)" "$(basename "$1")"); }
@@ -185,16 +207,84 @@ build_install() {
     "$SRC/target/release/daydream" new-token >/dev/null 2>&1 ||
         die "$REF has no access token (\`daydream new-token\`), so it cannot go on the internet"
     install -m 755 "$SRC/target/release/daydream" "$BIN.new" && mv -f "$BIN.new" "$BIN"
-    # The script you ran by hand wins; daydream-funnel itself takes the checkout's copy.
-    # A copy then a rename, so a running daydream-funnel keeps reading its own file.
+    install_self "$SRC/tools/deploy/funnel.sh"
+}
+
+# Install this script as daydream-funnel. The script you ran by hand wins; daydream-funnel
+# itself takes $1 (the newer copy). A copy then a rename, so a running daydream-funnel keeps
+# reading its own file.
+install_self() {
     local script
     script=$(abspath "$0")
     if [ -e "$SELF" ] && [ "$script" = "$(abspath "$SELF")" ]; then
-        script="$SRC/tools/deploy/funnel.sh"
+        script=$1
     fi
     if [ -f "$script" ] && ! cmp -s "$script" "$SELF"; then
         install -m 755 "$script" "$SELF.new" && mv -f "$SELF.new" "$SELF"
     fi
+}
+
+# Release installs: the archive for this machine.
+release_target() {
+    case "$OS/$(uname -m)" in
+    Linux/x86_64) echo x86_64-unknown-linux-musl ;;
+    Linux/aarch64 | Linux/arm64) echo aarch64-unknown-linux-musl ;;
+    Darwin/*) echo universal-apple-darwin ;;
+    *) die "there is no release build for $OS $(uname -m) (a 32-bit OS?); DAYDREAM_INSTALL=source builds from source" ;;
+    esac
+}
+
+# The release to install: DAYDREAM_RELEASE, or the latest one's tag.
+release_tag() {
+    if [ "$RELEASE" != latest ]; then
+        echo "$RELEASE"
+        return
+    fi
+    local u
+    u=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$GH/releases/latest") ||
+        die "could not reach github.com/$GH/releases"
+    case "$u" in
+    */tag/*) echo "${u##*/tag/}" ;;
+    *) die "github.com/$GH has no release yet; DAYDREAM_INSTALL=source builds from source" ;;
+    esac
+}
+
+# Download the release $1 for this machine, check it against SHA256SUMS, install it, and
+# take this script from main. Sets BIN_CHANGED=1 when the binary differs.
+release_install() {
+    local tag=$1 target name base tmp want got new
+    target=$(release_target)
+    name="daydream-${tag#v}-$target.tar.gz"
+    base="https://github.com/$GH/releases/download/$tag"
+    tmp=$(mktemp -d)
+    echo "    $base/$name"
+    if ! curl -fsSL "$base/$name" -o "$tmp/$name" || ! curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"; then
+        rm -rf "$tmp"
+        die "could not download $name from $base"
+    fi
+    want=$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$tmp/SHA256SUMS")
+    got=$( (sha256sum "$tmp/$name" 2>/dev/null || shasum -a 256 "$tmp/$name") | awk '{ print $1 }')
+    if [ -z "$want" ] || [ "$want" != "$got" ]; then
+        rm -rf "$tmp"
+        die "$name does not match the release's SHA256SUMS"
+    fi
+    tar -xzf "$tmp/$name" -C "$tmp"
+    new="$tmp/${name%.tar.gz}/daydream"
+    [ -x "$new" ] || { rm -rf "$tmp"; die "$name has no daydream binary in it"; }
+    "$new" new-token >/dev/null 2>&1 ||
+        { rm -rf "$tmp"; die "$tag has no access token (\`daydream new-token\`)"; }
+    mkdir -p "$(dirname "$BIN")" "$DD_HOME"
+    BIN_CHANGED=0
+    cmp -s "$new" "$BIN" || BIN_CHANGED=1
+    install -m 755 "$new" "$BIN.new" && mv -f "$BIN.new" "$BIN"
+    printf '%s\n' "$tag" > "$DD_HOME/release"
+    echo "    installed $("$BIN" --version 2>/dev/null || echo "daydream $tag")"
+    # This script is not in the archive: the copy on main, when it downloads and parses.
+    if curl -fsSL "https://raw.githubusercontent.com/$GH/main/tools/deploy/funnel.sh" -o "$tmp/funnel.sh" &&
+        bash -n "$tmp/funnel.sh"; then
+        install_self "$tmp/funnel.sh"
+    fi
+    rm -rf "$tmp"
 }
 
 wait_healthy() {
@@ -211,6 +301,16 @@ case "${1:-}" in
 update)
     svc_installed && [ -f "$CONF/env" ] ||
         die "nothing to update yet: run funnel.sh once to set it up"
+    if [ "$INSTALL" = release ]; then
+        tag=$(release_tag)
+        have=$(cat "$DD_HOME/release" 2>/dev/null || echo none)
+        say "Update: release $tag from github.com/$GH (installed: $have)"
+        if [ "$tag" = "$have" ] && [ -x "$BIN" ] && [ "${DAYDREAM_FORCE:-0}" != 1 ]; then
+            echo "    already up to date (DAYDREAM_FORCE=1 downloads it again)"
+            exit 0
+        fi
+        release_install "$tag"
+    else
     before=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo none)
     say "Update: $REPO at $REF"
     fetch_source
@@ -222,6 +322,7 @@ update)
     [ "$before" = none ] || git -C "$SRC" log --oneline --no-decorate "$before..$after" 2>/dev/null | head -n 20 | sed 's/^/    /'
     say "Build"
     build_install
+    fi
     if [ "$BIN_CHANGED" = 1 ] || ! svc_active; then
         svc_restart
         wait_healthy
@@ -298,8 +399,9 @@ UNIT
     exit 0
     ;;
 off)
-    say "Stopping the funnel on $FPORT, the service and auto-update"
-    [ -z "$TS" ] || ts_funnel --https="$FPORT" off || true
+    if [ "$TAILNET_ONLY" = 1 ]; then say "Stopping the service and auto-update"
+    else say "Stopping the funnel on $FPORT, the service and auto-update"; fi
+    [ -z "$TS" ] || [ "$TAILNET_ONLY" = 1 ] || ts_funnel --https="$FPORT" off || true
     timer_off
     svc_remove
     echo "    stopped; the realm ($REALM) and the token ($CONF/env) are kept"
@@ -310,28 +412,43 @@ esac
 
 say "Checks"
 if [ "$OS" = Darwin ]; then
-    xcode-select -p >/dev/null 2>&1 || die "needs Apple's command line tools (git and a C compiler): xcode-select --install"
-    for cmd in git curl launchctl plutil; do
+    [ "$INSTALL" = release ] || xcode-select -p >/dev/null 2>&1 || die "needs Apple's command line tools (git and a C compiler): xcode-select --install"
+    for cmd in curl launchctl plutil; do
         command -v "$cmd" >/dev/null || die "needs $cmd"
     done
     [ -n "$TS" ] || die "needs Tailscale: the standalone app from tailscale.com/download/mac, or brew install tailscale"
     echo "    tailscale: $TS"
 else
-    for cmd in git curl cc tailscale systemctl; do
+    need="curl tar tailscale systemctl"
+    [ "$INSTALL" = release ] || need="git cc $need"
+    for cmd in $need; do
         command -v "$cmd" >/dev/null || die "needs $cmd (on Debian/Ubuntu: sudo apt install git curl build-essential; Tailscale from tailscale.com/download)"
     done
 fi
+[ "$INSTALL" = release ] || [ "$OS" != Darwin ] || command -v git >/dev/null || die "needs git"
+[ "$INSTALL" != release ] || release_target >/dev/null
 ts_json=$(ts status --json 2>/dev/null) || die "tailscale is not running or not logged in (tailscale up, or sign in to the app)"
 DNS=$(printf '%s' "$ts_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"])' 2>/dev/null ||
       printf '%s' "$ts_json" | sed -n 's/.*"DNSName": *"\([^"]*\)".*/\1/p' | head -n1)
 DNS=${DNS%.}
 [ -n "$DNS" ] || die "could not read this machine's tailnet name; is MagicDNS on (admin console, DNS)?"
 URL="https://$DNS"; [ "$FPORT" = 443 ] || URL="$URL:$FPORT"
+if [ "$TAILNET_ONLY" = 1 ]; then
+    [ -n "$TSIP" ] || die "could not read this machine's tailnet address (tailscale ip -4)"
+    URL="http://${DNS%%.*}:$PORT"
+    echo "    tailnet address $TSIP; daydream will listen on $LISTEN"
+fi
 echo "    this machine is $DNS"
 # Another `tailscale serve` or funnel on the same port would be replaced: refuse instead.
 if [ "$FPORT" = 443 ]; then mine="https://$DNS "; else mine="https://$DNS:$FPORT "; fi
 serve_now=$(ts serve status 2>/dev/null || true)
-if printf '%s\n' "$serve_now" | grep -qF "$mine" && ! printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
+if [ "$TAILNET_ONLY" = 1 ]; then
+    # A funnel this script set up earlier would keep daydream's old port public: take it down.
+    if printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
+        say "Taking down the earlier funnel on $FPORT (tailnet only now)"
+        ts_funnel --https="$FPORT" off || true
+    fi
+elif printf '%s\n' "$serve_now" | grep -qF "$mine" && ! printf '%s' "$serve_now" | grep -qF "127.0.0.1:$PORT"; then
     die "tailscale already serves something at ${mine% } (tailscale serve status). \
 Pick another DAYDREAM_FUNNEL_PORT: 443, 8443 or 10000"
 fi
@@ -339,11 +456,17 @@ fi
 # Remember the settings this setup ran with, for `update`, `off` and the timer.
 mkdir -p "$CONF"; chmod 700 "$CONF"
 touch "$CONF/deploy.env"
-for kv in "DAYDREAM_REF=$REF" "DAYDREAM_FUNNEL_PORT=$FPORT"; do
+for kv in "DAYDREAM_REF=$REF" "DAYDREAM_FUNNEL_PORT=$FPORT" "DAYDREAM_PORT=$PORT" "DAYDREAM_TAILNET_ONLY=$TAILNET_ONLY" \
+    "DAYDREAM_INSTALL=$INSTALL" "DAYDREAM_RELEASE=$RELEASE"; do
     { grep -v "^${kv%%=*}=" "$CONF/deploy.env" || true; printf '%s\n' "$kv"; } > "$CONF/deploy.env.new"
     mv -f "$CONF/deploy.env.new" "$CONF/deploy.env"
 done
 
+if [ "$INSTALL" = release ]; then
+    tag=$(release_tag)
+    say "Release: $tag from github.com/$GH"
+    release_install "$tag"
+else
 say "Rust"
 if ! command -v rustup >/dev/null; then
     echo "    installing rustup for $USER (~/.cargo; the repository pins the toolchain)"
@@ -355,6 +478,7 @@ fetch_source
 
 say "Build"
 build_install
+fi
 
 say "The realm: the stock 1.11p world"
 if [ "${DAYDREAM_RESET_REALM:-0}" = 1 ] && [ -d "$REALM" ]; then
@@ -441,6 +565,12 @@ if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; the
 fi
 fi
 
+if [ "$TAILNET_ONLY" = 1 ]; then
+    say "Checks"
+    code=$(curl -s -o /dev/null -w '%{http_code}' "http://$LISTEN/api/realm" || true)
+    echo "    http://$LISTEN/api/realm without the token: HTTP $code (401 expected)"
+    echo "    tailnet only: no Funnel, no tailscale serve; also http://$DNS:$PORT/"
+else
 say "Tailscale Funnel: $URL -> $LISTEN"
 echo "    the first time, tailscale may print a link to allow Funnel for this machine: open it, then come back"
 if ! ts_funnel --bg --https="$FPORT" "http://$LISTEN"; then
@@ -453,7 +583,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/realm" || true)
 echo "    $URL/api/realm without the token: HTTP $code (401 expected)"
 echo "    (this machine reaches its own name over the tailnet; to see it from outside,"
 echo "    open $URL on a phone with wifi off)"
+fi
 
+CMD=daydream-funnel; [ "$TAILNET_ONLY" = 1 ] && CMD=daydream-tailnet
 cat <<DONE
 
 Daydream is up.
@@ -462,6 +594,6 @@ Daydream is up.
              $URL/mcp/<token>   for connectors that take only a URL
   The token: grep DAYDREAM_TOKEN $CONF/env   (a password for the realm)
   Logs:      $LOGS_SERVE
-  Update:    daydream-funnel update   (or: daydream-funnel auto-update on)
-  Stop:      daydream-funnel off
+  Update:    $CMD update   (or: $CMD auto-update on)
+  Stop:      $CMD off
 DONE

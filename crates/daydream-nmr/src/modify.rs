@@ -30,6 +30,11 @@ pub enum Op {
     /// The value times `value` percent.
     Percent,
     Set,
+    /// `(100 + value) × by − 100`: a percentage that adds to 100, such as a class's
+    /// `EXP %` (a level takes the base times `100 + race + class` percent), scaled as a
+    /// whole, so `× 0.5` halves what it stands for: 0 becomes −50, 50 becomes −25.
+    #[serde(rename = "over_100")]
+    Over100,
 }
 
 /// A comparison of the "only if" and limit boxes.
@@ -86,6 +91,15 @@ pub enum Action {
     /// Set each column to its value: NMR's Mass Room Editor (and any table's). Text and
     /// numbers alike; a key column cannot be set.
     Set { values: Vec<(String, Value)> },
+    /// The arithmetic on the first number of every `keyword` clause of the text block
+    /// scripts (`addexp 500`, `givecoins 20 g`): what quests give. Text blocks only.
+    Script {
+        keyword: String,
+        op: Op,
+        value: f64,
+        #[serde(default)]
+        limit: Option<(Cmp, f64)>,
+    },
 }
 
 /// An "only if" box.
@@ -135,6 +149,7 @@ impl Modify {
             Op::Div => format!("{what} ÷ {} on {t}", n(v)),
             Op::Percent => format!("{what} to {}% on {t}", n(v)),
             Op::Set => format!("Set {what} to {} on {t}", n(v)),
+            Op::Over100 => format!("{what} (on top of 100) × {} on {t}", n(v)),
         };
         match &self.action {
             Action::Math {
@@ -168,6 +183,9 @@ impl Modify {
                 [(column, _)] => format!("Set {column} on {t}"),
                 _ => format!("Set {} fields on {t}", values.len()),
             },
+            Action::Script {
+                keyword, op, value, ..
+            } => math(keyword, *op, *value),
         }
     }
 }
@@ -210,6 +228,40 @@ impl Plan {
     pub fn records(&self) -> usize {
         self.rows.as_ref().map_or(0, |r| r.rows.len()) + self.deletes.len() - self.moved
     }
+
+    /// Keeps only the changes `keep` keeps: a record's other values go back to what they
+    /// were, and a record left with no change drops out of the plan. Deletes are kept.
+    pub fn retain(&mut self, t: &NmrTable, mut keep: impl FnMut(&Change) -> bool) {
+        let (kept, gone): (Vec<Change>, Vec<Change>) = std::mem::take(&mut self.changes)
+            .into_iter()
+            .partition(|c| keep(c));
+        self.changes = kept;
+        let Some(rows) = self.rows.as_mut() else {
+            return;
+        };
+        if gone.is_empty() {
+            return;
+        }
+        let index: Vec<usize> = t
+            .index
+            .as_ref()
+            .map(|i| i.columns.iter().filter_map(|c| rows.position(c)).collect())
+            .unwrap_or_default();
+        let key_of =
+            |row: &[Value]| -> Vec<Value> { index.iter().map(|&i| row[i].clone()).collect() };
+        for g in &gone {
+            let Some(col) = rows.position(&g.column) else {
+                continue;
+            };
+            if let Some(row) = rows.rows.iter_mut().find(|r| key_of(r) == g.key) {
+                row[col] = g.before.clone();
+            }
+        }
+        let still: Vec<Vec<Value>> = self.changes.iter().map(|c| c.key.clone()).collect();
+        let before = rows.rows.len();
+        rows.rows.retain(|r| still.contains(&key_of(r)));
+        self.unchanged += before - rows.rows.len();
+    }
 }
 
 /// Why a run cannot be planned.
@@ -235,6 +287,10 @@ pub enum ModifyError {
     KeyColumn(String),
     #[error("can't divide by zero")]
     DivideByZero,
+    #[error("{0} is not a script command that gives a number")]
+    NoKeyword(String),
+    #[error("only text blocks hold scripts, not {0}")]
+    NotScripts(String),
     #[error(transparent)]
     Export(#[from] crate::export::ExportError),
     #[error(transparent)]
@@ -268,6 +324,7 @@ fn math(value: f64, op: Op, by: f64, limit: Option<(Cmp, f64)>, (lo, hi): (f64, 
         Op::Div => value / by,
         Op::Percent => value * (by / 100.0),
         Op::Set => by,
+        Op::Over100 => (100.0 + value) * by - 100.0,
     };
     match limit {
         Some((Cmp::Le, cap)) if out > cap => out = cap,
@@ -369,6 +426,29 @@ pub fn plan(realm: &Realm, m: &Modify, layout: LayoutSet) -> Result<Plan, Modify
         }
         Action::ChangeAbility { op, value, .. } if *op == Op::Div && *value == 0.0 => {
             return Err(ModifyError::DivideByZero);
+        }
+        Action::Script {
+            keyword,
+            op,
+            value,
+            limit,
+        } => {
+            if !SCRIPT_NUMBERS.contains(&keyword.as_str()) {
+                return Err(ModifyError::NoKeyword(keyword.clone()));
+            }
+            if rows.position("Data").is_none() || rows.position("Part #").is_none() {
+                return Err(ModifyError::NotScripts(t.name.to_string()));
+            }
+            if *op == Op::Div && *value == 0.0 {
+                return Err(ModifyError::DivideByZero);
+            }
+            let in_scope = |row: &[Value]| {
+                m.range.as_ref().is_none_or(|r| in_range(t, &rows, row, r))
+                    && (m.only.is_empty() || m.only.contains(&number_of(t, &rows, row).1))
+            };
+            return Ok(script_plan(
+                t, &rows, keyword, *op, *value, *limit, in_scope,
+            ));
         }
         Action::Set { values } => {
             let keys = t.index.as_ref().map(|i| i.columns).unwrap_or(&[]);
@@ -505,10 +585,170 @@ pub fn plan(realm: &Realm, m: &Modify, layout: LayoutSet) -> Result<Plan, Modify
                     };
                 }
             }
+            Action::Script { .. } => unreachable!("planned over whole blocks"),
         }
         Step::Row(new)
     };
     Ok(collect(t, &rows, each))
+}
+
+/// The script commands whose first number [`Action::Script`] can change: experience and coins
+/// given (both 32-bit).
+pub const SCRIPT_NUMBERS: [&str; 2] = ["addexp", "givecoins"];
+
+/// Where the first number of each `keyword` clause of `text` is: its bytes (sign and digits).
+/// A clause starts the text, a line, or follows a `:`, and starts with its keyword, as the game
+/// reads it ([`crate::script`]); the number follows the keyword's word and white space.
+pub fn script_numbers(text: &str, keyword: &str) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let b = text.as_bytes();
+    let mut start = 0;
+    while start <= text.len() {
+        let end = b[start..]
+            .iter()
+            .position(|&c| c == b':' || c == b'\n')
+            .map_or(text.len(), |i| start + i);
+        let piece = &text[start..end];
+        if crate::script::keyword_of(piece) == Some(keyword_static(keyword)) {
+            let after = crate::script::skip_blanks(crate::script::skip_word(piece));
+            let at = start + (piece.len() - after.len());
+            let mut i = at;
+            if matches!(b.get(i), Some(b'-' | b'+')) {
+                i += 1;
+            }
+            let digits = b[i..end].iter().take_while(|c| c.is_ascii_digit()).count();
+            if digits > 0 {
+                out.push(at..i + digits);
+            }
+        }
+        start = end + 1;
+    }
+    out
+}
+
+fn keyword_static(k: &str) -> &'static str {
+    crate::script::KEYWORDS
+        .iter()
+        .copied()
+        .find(|x| *x == k)
+        .unwrap_or("")
+}
+
+/// A number's place in a part, its new text, and the value before and after.
+type Edit = (std::ops::Range<usize>, String, i32, i32);
+
+/// [`Action::Script`] over the text blocks: each block's parts read as one text, so a clause
+/// may go on from one part to the next. A number cut by a part's end, or one that would make
+/// its part too long, is left as it is and noted.
+fn script_plan(
+    t: &NmrTable,
+    rows: &NmrRows,
+    keyword: &str,
+    op: Op,
+    by: f64,
+    limit: Option<(Cmp, f64)>,
+    in_scope: impl Fn(&[Value]) -> bool,
+) -> Plan {
+    use std::collections::BTreeMap;
+    let (number, part, data) = (
+        rows.position("Number").expect("checked"),
+        rows.position("Part #").expect("checked"),
+        rows.position("Data").expect("checked"),
+    );
+    let bounds = (f64::from(i32::MIN), f64::from(i32::MAX));
+    let most = daydream_types::TEXTSIZE - 1;
+    let id = |row: &[Value]| (num(&row[number]) as i64, num(&row[part]) as i64);
+    let mut blocks: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    let mut plan = Plan {
+        table: t.name.to_string(),
+        ..Plan::default()
+    };
+    for (i, row) in rows.rows.iter().enumerate() {
+        if in_scope(row) {
+            blocks.entry(id(row).0).or_default().push(i);
+        }
+    }
+    let text_of = |row: &[Value]| match &row[data] {
+        Value::Text(s) => s.split('\0').next().unwrap_or("").to_string(),
+        _ => String::new(),
+    };
+    let mut changed_rows = Vec::new();
+    for (n, mut parts) in blocks {
+        parts.sort_by_key(|&i| id(&rows.rows[i]).1);
+        let texts: Vec<String> = parts.iter().map(|&i| text_of(&rows.rows[i])).collect();
+        let whole = texts.concat();
+        let found = script_numbers(&whole, keyword);
+        // a block without the command is not counted: it is not what the run is about
+        if found.is_empty() {
+            continue;
+        }
+        let mut new = texts.clone();
+        // each part's edits, last first so the earlier positions hold
+        let mut edits: Vec<Vec<Edit>> = vec![Vec::new(); parts.len()];
+        let mut start = 0;
+        let spans: Vec<(usize, usize)> = texts
+            .iter()
+            .map(|p| {
+                let s = (start, start + p.len());
+                start += p.len();
+                s
+            })
+            .collect();
+        for r in found {
+            let Some(k) = spans.iter().position(|&(a, b)| r.start >= a && r.end <= b) else {
+                plan.notes.push(format!(
+                    "Text block #{n}: a {keyword} number runs from one part into the next, left as it is"
+                ));
+                continue;
+            };
+            let old = crate::script::leading_int32(&whole[r.clone()]);
+            let to = math(f64::from(old), op, by, limit, bounds) as i32;
+            if to != old {
+                let local = r.start - spans[k].0..r.end - spans[k].0;
+                edits[k].push((local, to.to_string(), old, to));
+            }
+        }
+        for (k, e) in edits.iter().enumerate() {
+            if e.is_empty() {
+                continue;
+            }
+            let mut s = texts[k].clone();
+            for (r, to, _, _) in e.iter().rev() {
+                s.replace_range(r.clone(), to);
+            }
+            if s.len() > most {
+                plan.notes.push(format!(
+                    "Text block #{n} part {k}: the new numbers would make it longer than a part holds, left as it is"
+                ));
+                continue;
+            }
+            new[k] = s;
+            let row = &rows.rows[parts[k]];
+            let key = vec![row[number].clone(), row[part].clone()];
+            for (j, (_, _, old, to)) in e.iter().enumerate() {
+                plan.changes.push(Change {
+                    key: key.clone(),
+                    column: if j == 0 {
+                        keyword.to_string()
+                    } else {
+                        format!("{keyword} ({})", j + 1)
+                    },
+                    before: Value::Long(*old),
+                    after: Value::Long(*to),
+                });
+            }
+            let mut out = row.clone();
+            out[data] = Value::Text(new[k].clone());
+            changed_rows.push(out);
+        }
+        plan.unchanged += parts.len() - edits.iter().filter(|e| !e.is_empty()).count();
+    }
+    plan.rows = Some(NmrRows {
+        name: rows.name.clone(),
+        columns: rows.columns.clone(),
+        rows: changed_rows,
+    });
+    plan
 }
 
 /// What a run does with one record.
@@ -606,10 +846,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn script_numbers_are_found_as_the_game_reads_clauses() {
+        let t = "checkitem 5 10:addexp 500:givecoins 20 g\naddexp  -7\nsay addexp 9:AddExp 3:addexp:addexpx 4";
+        let at =
+            |k: &str| -> Vec<&str> { script_numbers(t, k).into_iter().map(|r| &t[r]).collect() };
+        // a clause starts the text, a line or follows a `:`; a word that merely holds the
+        // keyword does not count, nor a clause with no number
+        assert_eq!(at("addexp"), ["500", "-7", "3", "4"]);
+        assert_eq!(at("givecoins"), ["20"]);
+    }
+
+    #[test]
     fn math_is_nmrs() {
         let int = (f64::from(i16::MIN), f64::from(i16::MAX));
         assert_eq!(math(10.0, Op::Add, 5.0, None, int), 15.0);
         assert_eq!(math(10.0, Op::Percent, 150.0, None, int), 15.0);
+        assert_eq!(math(0.0, Op::Over100, 0.5, None, int), -50.0);
+        assert_eq!(math(50.0, Op::Over100, 0.5, None, int), -25.0);
+        assert_eq!(math(-50.0, Op::Over100, 2.0, None, int), 0.0);
         // VB's Round: halves to even
         assert_eq!(math(5.0, Op::Div, 2.0, None, int), 2.0);
         assert_eq!(math(7.0, Op::Div, 2.0, None, int), 4.0);

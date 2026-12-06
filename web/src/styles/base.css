@@ -201,6 +201,16 @@ input.switch:disabled { opacity: .5; cursor: default; }
   animation: pop-in .2s var(--pop);
 }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+/* a field's (i) and what it means (library/FieldHelp.svelte) */
+.field-help {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; min-height: 0; padding: 0;
+  margin-left: 2px; vertical-align: middle; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink-3); cursor: help;
+}
+.field-help:hover:not(:disabled), .field-help[data-state='open'] { background: var(--select); color: var(--ink); border-color: transparent; }
+.help-pop { max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; font: 600 13px/1.45 var(--font-ui); }
+.help-pop p { margin: 4px 0 0; white-space: pre-line; }
+.help-head { font-weight: 800; }
+.help-col { margin-left: 8px; font: 600 11px var(--font-mono); color: var(--ink-3); }
 .menu-item {
   display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 36px; padding: 7px 10px;
   border-radius: 10px; border: 0; background: transparent; cursor: pointer; text-align: left;
@@ -242,6 +252,12 @@ button.menu-item:hover:not(:disabled) { background: var(--select); border-color:
 .toasts { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 300; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
 /* the World map's key hint holds the bottom edge: toasts stand above it */
 body:has(.place:not([hidden]) .map-hint) .toasts { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+/* a phone: the places' tab bar (62px) holds the bottom edge, and a card's list peeks over it */
+@media (max-width: 760px) {
+  .toasts { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.place:not([hidden]) .map-hint) .toasts { bottom: calc(124px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.place:not([hidden]) .lib.has-card:not(.grid)) .toasts { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+}
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; border-radius: 16px; background: var(--ink); color: var(--surface); font-weight: 700; box-shadow: var(--float); animation: toast-in .35s var(--pop); max-width: 100%; }
 .toast.error { background: var(--bad); color: #fff; }
 .toast button { border: 0; background: color-mix(in srgb, var(--surface) 18%, transparent); color: inherit; min-height: 28px; padding: 0 10px; border-radius: 10px; box-shadow: none; }

@@ -115,5 +115,7 @@
   :global(.fi .pick) { flex: none; }
   /* over a changed field's colours, which are !important */
   .fi :is(input, textarea).invalid { border-color: var(--bad) !important; background: var(--bad-bg) !important; }
-  .why-not { color: var(--bad); font-size: 12px; font-weight: 800; line-height: 1.2; min-width: 6rem; }
+  /* the reason goes under the input, clear of the strip beside it */
+  .fi:has(.why-not) { flex-wrap: wrap; }
+  .why-not { flex-basis: 100%; color: var(--bad); font-size: 12px; font-weight: 800; line-height: 1.2; min-width: 6rem; }
 </style>

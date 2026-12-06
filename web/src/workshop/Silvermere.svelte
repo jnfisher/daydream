@@ -32,6 +32,7 @@
   let way = $state<'out' | 'in'>('out');
   let resetState = $state(false);
   let keepExtra = $state(false);
+  let users = $state(false);
   let noRaw = $state(false);
   let info = $state.raw<SilvermereInfo | null>(null);
   let infoError = $state('');
@@ -99,7 +100,7 @@
   const moving = (r: Result) => r.tables.reduce((n, t) => n + t.inserted + t.updated + t.deleted, 0);
   const records = (n: number, what = 'record') => `${n.toLocaleString()} ${n === 1 ? what : `${what}s`}`;
   const where = $derived(db.trim() || placeholder.replace(/ \(.*\)$/, ''));
-  const options = $derived(way === 'out' ? { reset_state: resetState, keep_extra: keepExtra, no_raw: noRaw } : { keep_extra: keepExtra });
+  const options = $derived(way === 'out' ? { reset_state: resetState, keep_extra: keepExtra, no_raw: noRaw } : { keep_extra: keepExtra, users });
   const key = $derived(JSON.stringify([db.trim(), way, options]));
 </script>
 
@@ -121,7 +122,7 @@
     {:else if info}
       <span class={info.running ? 'warn' : 'ok'}>
         {#if info.running}<TriangleAlert size={14} />{:else}<CircleCheck size={14} />{/if}
-        {info.running ? `silvermere is running (${info.running}): stop it before writing or reading.` : 'silvermere is not running.'}
+        {info.running ? `silvermere is running (${info.running}): stop it before writing; reading takes a copy of its database.` : 'silvermere is not running.'}
       </span>
       <span class="faint holds">
         {info.tables.map(([t, n]) => `${named(t)} ${n.toLocaleString()}`).join(' · ')}{info.raw ? '' : ' · no record bytes from Daydream'}
@@ -140,9 +141,14 @@
       <label class="check"><input type="checkbox" bind:checked={noRaw} /> Leave out the records’ bytes (what silvermere does not store is then lost on the way back)</label>
     {:else}
       <label class="check"><input type="checkbox" bind:checked={keepExtra} /> Keep the records the world has that silvermere does not, instead of deleting them</label>
+      <label class="check"><input type="checkbox" bind:checked={users} /> Read silvermere’s players into the users too, replacing the world’s</label>
     {/if}
   </div>
-  <p class="hint">Players are not touched. Stop silvermere first: Daydream takes its writer lock, and will not go on while silvermere runs.</p>
+  {#if way === 'out'}
+    <p class="hint">Players are not written. Stop silvermere first: Daydream takes its writer lock, and will not go on while silvermere runs.</p>
+  {:else}
+    <p class="hint">silvermere can keep running: Daydream reads a copy of its SQLite file, taken in one go (a PostgreSQL database needs it stopped).</p>
+  {/if}
 </div>
 
 {#key way}
@@ -150,7 +156,7 @@
     run={(dry): Promise<Result> =>
       way === 'out'
         ? api.silvermereExport({ database: database(), reset_state: resetState, keep_extra: keepExtra, no_raw: noRaw }, dry)
-        : api.silvermereImport({ database: database(), keep_extra: keepExtra }, dry)}
+        : api.silvermereImport({ database: database(), keep_extra: keepExtra, users }, dry)}
     {key}
     {blocked}
     way={way === 'out' ? 'out' : 'in'}

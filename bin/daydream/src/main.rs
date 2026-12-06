@@ -1,8 +1,12 @@
 //! `daydream`: convert a realm's Btrieve files into a Daydream realm, serve it to the
 //! browser, dump its records as JSON, move it to and from Nightmare Redux's `.mdb`, or
 //! write it into (and read it from) a silvermere database.
+//!
+//! With no command (a double-click on `daydream.exe`, say) it starts the editor as
+//! `daydream serve --open` does and keeps its window open, so a sysop who never opens a
+//! terminal still gets the editor in the browser and sees why, if it cannot start.
 
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -12,10 +16,15 @@ use daydream_store::realm::convert_dir;
 use daydream_store::{Realm, WbtrvDb};
 
 #[derive(Debug, Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    after_help = "With no command, Daydream starts the editor (as `daydream serve --open`) \
+                  and opens it in your browser."
+)]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -60,6 +69,9 @@ enum Command {
         /// usual places and --search folders) and writes only to the open game.
         #[arg(long)]
         allow_any_source: bool,
+        /// Open the editor in the browser once Daydream is listening.
+        #[arg(long)]
+        open: bool,
     },
     /// List the games Daydream finds on this machine: MajorMUD's WCC files (Worldgroup,
     /// The Major BBS, MBBSEmu) and silvermere databases, as the browser's game picker does.
@@ -251,7 +263,8 @@ enum Command {
     },
     /// Rewrite REALM's world from a silvermere database: each record becomes silvermere's
     /// row, rebuilt over the bytes it was exported from, so an unchanged world comes back
-    /// byte for byte. Stop silvermere and the realm first.
+    /// byte for byte. Stop the realm first; a running silvermere is read from a copy of its
+    /// SQLite file (on PostgreSQL, stop it first).
     SilvermereImport {
         /// The realm directory.
         realm: PathBuf,
@@ -267,6 +280,10 @@ enum Command {
         /// The time zone the realm's dates are in.
         #[arg(long, default_value = "UTC")]
         legacy_tz: String,
+        /// Read silvermere's characters into the realm's users too; by default the users
+        /// are left as they are.
+        #[arg(long)]
+        users: bool,
     },
     /// Show what a silvermere database holds and whether silvermere is running on it.
     SilvermereInfo {
@@ -442,6 +459,62 @@ fn main() -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     match Cli::parse().command {
+        Some(command) => run(command),
+        None => launch(),
+    }
+}
+
+/// How `serve` was started: from a command, or with no command at all (a double-click).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Started {
+    Command,
+    Launcher,
+}
+
+/// No command: start the editor as `daydream serve --open` would (the `DAYDREAM_*`
+/// variables still apply), and keep the window open on a failure so it can be read.
+fn launch() -> anyhow::Result<()> {
+    let cli = Cli::try_parse_from(["daydream", "serve", "--open"])?;
+    let Some(Command::Serve {
+        realm,
+        listen,
+        token,
+        silvermere,
+        games,
+        allow_any_source,
+        open,
+    }) = cli.command
+    else {
+        unreachable!("parsed as serve")
+    };
+    let result = serve(
+        realm,
+        listen,
+        token,
+        silvermere,
+        games.config(allow_any_source),
+        open,
+        Started::Launcher,
+    );
+    if let Err(e) = result {
+        eprintln!("\nDaydream could not start: {e:#}");
+        hold_window();
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+/// Wait for Enter, so a window the system opened for Daydream stays until it is read.
+fn hold_window() {
+    if std::io::stdin().is_terminal() {
+        eprint!("\nPress Enter to close this window.");
+        let _ = std::io::stderr().flush();
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}
+
+fn run(command: Command) -> anyhow::Result<()> {
+    match command {
         Command::Convert {
             from,
             realm,
@@ -455,12 +528,15 @@ fn main() -> anyhow::Result<()> {
             silvermere,
             games,
             allow_any_source,
+            open,
         } => serve(
             realm,
             listen,
             token,
             silvermere,
             games.config(allow_any_source),
+            open,
+            Started::Command,
         ),
         Command::Games { games } => list_games(games.config(false)),
         Command::NewToken => {
@@ -602,11 +678,13 @@ fn main() -> anyhow::Result<()> {
             keep_extra,
             dry_run,
             legacy_tz,
+            users,
         } => {
             let opts = daydream_silvermere::ImportOptions {
                 delete: !keep_extra,
                 dry_run,
                 legacy_tz: time_zone(&legacy_tz)?,
+                users,
             };
             silvermere_import(&realm, &database, &opts)
         }
@@ -731,6 +809,8 @@ fn serve(
     token: Option<String>,
     silvermere: Option<String>,
     games: daydream_server::games::Config,
+    open: bool,
+    started: Started,
 ) -> anyhow::Result<()> {
     use daydream_server::auth;
     let token = token
@@ -752,14 +832,48 @@ fn serve(
             .map(|l| l.realm_dir)
             .filter(|d| Realm::open(d).is_ok_and(|r| !r.files().is_empty())),
     };
+    let url = browser_url(listen);
     let rt = tokio::runtime::Runtime::new()?;
     rt.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(listen)
-            .await
-            .with_context(|| format!("listening on {listen}"))?;
+        let listener = match tokio::net::TcpListener::bind(listen).await {
+            Ok(l) => l,
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && already_daydream(listen) => {
+                // a second double-click: the first Daydream is still running, so show it
+                println!("Daydream is already running at {url}");
+                if open {
+                    open_browser(&url);
+                }
+                if started == Started::Launcher {
+                    println!("Use the window it was started in to stop it.");
+                    hold_window();
+                }
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                let mut other = listen;
+                other.set_port(listen.port().wrapping_add(1).max(1));
+                return Err(anyhow::Error::new(e).context(format!(
+                    "listening on {listen}: another program is using that address. Close it, \
+                     or set DAYDREAM_LISTEN to another address, such as {other}"
+                )));
+            }
+            Err(e) => return Err(anyhow::Error::new(e).context(format!("listening on {listen}"))),
+        };
         match &realm {
             Some(r) => tracing::info!("serving {} on http://{listen}/", r.display()),
             None => tracing::info!("no game open: choose one in the browser, on http://{listen}/"),
+        }
+        if started == Started::Launcher {
+            println!(
+                "\nDaydream {} is running at {url}\n\n\
+                 It should open in your browser; if it does not, open that address yourself.\n\
+                 Keep this window open while you use Daydream. To stop Daydream, close this \
+                 window or press Ctrl+C.\n",
+                env!("CARGO_PKG_VERSION")
+            );
+        }
+        if open {
+            open_browser(&url);
         }
         if token.is_some() {
             tracing::info!(
@@ -782,6 +896,81 @@ fn serve(
         .await?;
         Ok(())
     })
+}
+
+/// The address to give the browser: the listening one, with a wildcard (`0.0.0.0`, `::`)
+/// read as this machine.
+fn browser_url(listen: SocketAddr) -> String {
+    let ip = listen.ip();
+    let host = if ip.is_unspecified() || ip.is_loopback() {
+        if ip.is_ipv4() {
+            "127.0.0.1".into()
+        } else {
+            "[::1]".into()
+        }
+    } else {
+        match ip {
+            std::net::IpAddr::V4(v4) => v4.to_string(),
+            std::net::IpAddr::V6(v6) => format!("[{v6}]"),
+        }
+    };
+    format!("http://{host}:{}/", listen.port())
+}
+
+/// Whether what answers on LISTEN is a Daydream: its `/api/health` says so.
+fn already_daydream(listen: SocketAddr) -> bool {
+    use std::io::Read;
+    use std::time::Duration;
+    let mut at = listen;
+    if at.ip().is_unspecified() {
+        at.set_ip(if at.is_ipv4() {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        } else {
+            std::net::Ipv6Addr::LOCALHOST.into()
+        });
+    }
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(&at, Duration::from_secs(2)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let request = format!("GET /api/health HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = Vec::new();
+    let _ = stream.take(64 * 1024).read_to_end(&mut reply);
+    let reply = String::from_utf8_lossy(&reply);
+    reply.starts_with("HTTP/1.1 200")
+        && reply.contains("\"ok\":true")
+        && reply.contains("\"version\"")
+}
+
+/// Open URL in the system's browser; if that fails, say where to go instead.
+fn open_browser(url: &str) {
+    let mut cmd = if cfg!(windows) {
+        // `start` is a cmd builtin; its first quoted argument is the window title
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", "", url]);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg(url);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    let opened = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !opened {
+        println!("Could not open a browser here: open {url} yourself.");
+    }
 }
 
 fn list_games(games: daydream_server::games::Config) -> anyhow::Result<()> {
@@ -1055,8 +1244,8 @@ fn silvermere_export(
             String::new()
         };
         println!(
-            "{}: {} new, {} rewritten{deleted}",
-            r.table, r.inserted, r.updated
+            "{}: {} new, {} changed, {} unchanged{deleted}",
+            r.table, r.inserted, r.updated, r.unchanged
         );
     }
     if opts.dry_run {
@@ -1260,4 +1449,42 @@ fn silvermere_info(database: &str) -> anyhow::Result<()> {
         if info.raw { "kept" } else { "none" }
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+
+    #[test]
+    fn browser_url_reads_a_wildcard_as_this_machine() {
+        let url = |s: &str| browser_url(s.parse().unwrap());
+        assert_eq!(url("127.0.0.1:7340"), "http://127.0.0.1:7340/");
+        assert_eq!(url("0.0.0.0:8443"), "http://127.0.0.1:8443/");
+        assert_eq!(url("[::]:7340"), "http://[::1]:7340/");
+        assert_eq!(url("100.64.1.2:7340"), "http://100.64.1.2:7340/");
+    }
+
+    #[test]
+    fn no_command_parses_and_subcommands_still_do() {
+        assert!(Cli::try_parse_from(["daydream"]).unwrap().command.is_none());
+        let serve = Cli::try_parse_from(["daydream", "serve", "--open"]).unwrap();
+        assert!(matches!(
+            serve.command,
+            Some(Command::Serve { open: true, .. })
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["daydream", "new-token"])
+                .unwrap()
+                .command,
+            Some(Command::NewToken)
+        ));
+    }
+
+    #[test]
+    fn already_daydream_is_false_for_a_silent_listener() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        drop(l);
+        assert!(!already_daydream(at));
+    }
 }

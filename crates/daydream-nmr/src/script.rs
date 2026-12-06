@@ -78,7 +78,7 @@ const TELEPORTS: [&str; 12] = [
 
 /// Each keyword's words, in order: a name is a number, 32-bit, or 16-bit with a `%`; a `~`
 /// word is read as a word (a skill, a coin, a flag's verb).
-fn args(kw: &str) -> &'static str {
+pub fn args(kw: &str) -> &'static str {
     match kw {
         "price" => "copper msg",
         "cast" => "spell",

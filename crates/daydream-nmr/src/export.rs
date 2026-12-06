@@ -62,19 +62,40 @@ pub enum ExportError {
 pub fn row_of(t: &NmrTable, layout: &daydream_types::records::Layout, record: &[u8]) -> Vec<Value> {
     t.columns
         .iter()
-        .map(|c| match &c.source {
-            Source::Element { vb, pieces } => vb.read(&gather(layout, pieces, record)),
-            Source::Unsigned(pieces) => read_unsigned(&gather(layout, pieces, record)),
-            Source::Zero => Value::Long(0),
-            Source::TextblockData => {
-                let f = layout.field("text").expect("textblk has text");
-                Value::Text(text::decrypt_textblock(
-                    &record[f.offset..f.offset + f.size],
-                ))
-            }
-            Source::Info => Value::Null,
-        })
+        .map(|c| cell_of(c, layout, record))
         .collect()
+}
+
+/// The cells of the columns at `at` (positions in `t.columns`) of one record, decoding only
+/// those: a record's key without the rest of its row, which is most of the work.
+pub fn cells_of(
+    t: &NmrTable,
+    layout: &daydream_types::records::Layout,
+    record: &[u8],
+    at: &[usize],
+) -> Vec<Value> {
+    at.iter()
+        .map(|&i| cell_of(&t.columns[i], layout, record))
+        .collect()
+}
+
+fn cell_of(
+    c: &crate::schema::Column,
+    layout: &daydream_types::records::Layout,
+    record: &[u8],
+) -> Value {
+    match &c.source {
+        Source::Element { vb, pieces } => vb.read(&gather(layout, pieces, record)),
+        Source::Unsigned(pieces) => read_unsigned(&gather(layout, pieces, record)),
+        Source::Zero => Value::Long(0),
+        Source::TextblockData => {
+            let f = layout.field("text").expect("textblk has text");
+            Value::Text(text::decrypt_textblock(
+                &record[f.offset..f.offset + f.size],
+            ))
+        }
+        Source::Info => Value::Null,
+    }
 }
 
 /// A record padded to the layout's length (a WCCTEXT record is variable-length).
@@ -151,6 +172,90 @@ pub fn export_table(
     })
 }
 
+/// The rows of `t` whose index columns' cells `wanted` picks, in index order, decoding only
+/// each record's key until it is picked: [`export_table`] for a few rows of a big table.
+pub fn export_matching(
+    realm: &Realm,
+    t: &NmrTable,
+    layout: LayoutSet,
+    wanted: impl Fn(&[Value]) -> bool,
+) -> Result<NmrRows, ExportError> {
+    let mut rows = Vec::new();
+    if let Some(table) = t.table {
+        let layout = layout_of(table, layout);
+        let at: Vec<usize> = t.index.as_ref().map_or_else(Vec::new, |i| {
+            i.columns
+                .iter()
+                .map(|c| t.columns.iter().position(|col| col.name == *c).unwrap())
+                .collect()
+        });
+        for file in realm.files_of(table) {
+            let db = WbtrvDb::open_read_only(&file.path)?;
+            db.each_record(|id, raw| {
+                let record =
+                    full_record(&file.stem, id, raw, layout.len, table.is_variable_length())?;
+                if wanted(&cells_of(t, layout, &record, &at)) {
+                    rows.push(row_of(t, layout, &record));
+                }
+                Ok::<_, ExportError>(())
+            })?;
+        }
+        sort_by_index(t, &mut rows);
+    }
+    Ok(NmrRows {
+        name: t.name.to_string(),
+        columns: t.columns.iter().map(|c| c.name.to_string()).collect(),
+        rows,
+    })
+}
+
+/// Every row of `t` with only its index columns and the columns named `names` (in that
+/// order; a name the table lacks is left out), in index order: [`export_table`] for a list
+/// or a map that shows a few columns of a big table, decoding only those.
+pub fn export_columns(
+    realm: &Realm,
+    t: &NmrTable,
+    layout: LayoutSet,
+    names: &[&str],
+) -> Result<NmrRows, ExportError> {
+    let mut at: Vec<usize> = t.index.as_ref().map_or_else(Vec::new, |i| {
+        i.columns
+            .iter()
+            .map(|c| t.columns.iter().position(|col| col.name == *c).unwrap())
+            .collect()
+    });
+    let keyed = at.len();
+    for name in names {
+        if let Some(i) = t
+            .columns
+            .iter()
+            .position(|c| c.name.eq_ignore_ascii_case(name))
+            && !at.contains(&i)
+        {
+            at.push(i);
+        }
+    }
+    let mut rows = Vec::new();
+    if let Some(table) = t.table {
+        let layout = layout_of(table, layout);
+        for file in realm.files_of(table) {
+            let db = WbtrvDb::open_read_only(&file.path)?;
+            db.each_record(|id, raw| {
+                let record =
+                    full_record(&file.stem, id, raw, layout.len, table.is_variable_length())?;
+                rows.push(cells_of(t, layout, &record, &at));
+                Ok::<_, ExportError>(())
+            })?;
+        }
+        sort_rows(&mut rows, &(0..keyed).collect::<Vec<_>>());
+    }
+    Ok(NmrRows {
+        name: t.name.to_string(),
+        columns: at.iter().map(|&i| t.columns[i].name.to_string()).collect(),
+        rows,
+    })
+}
+
 /// The record layouts of a realm's files: Worldgroup 3 when it holds any Worldgroup file
 /// (`WCCITEM2`, ...), else DOS.
 pub fn layout_of_realm(realm: &Realm) -> LayoutSet {
@@ -165,8 +270,13 @@ pub(crate) fn sort_by_index(t: &NmrTable, rows: &mut [Vec<Value>]) {
         .iter()
         .map(|c| t.columns.iter().position(|col| col.name == *c).unwrap())
         .collect();
+    sort_rows(rows, &at);
+}
+
+/// Rows sorted by the cells at `at`, as [`sort_by_index`] sorts by the index columns.
+fn sort_rows(rows: &mut [Vec<Value>], at: &[usize]) {
     rows.sort_by(|a, b| {
-        for &i in &at {
+        for &i in at {
             let o = match (&a[i], &b[i]) {
                 (Value::Long(x), Value::Long(y)) => x.cmp(y),
                 (Value::Text(x), Value::Text(y)) => key_text(x).cmp(&key_text(y)),

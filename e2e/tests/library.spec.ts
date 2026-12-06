@@ -1,6 +1,7 @@
 // The Library: find a record, edit it, save, undo, add, copy, delete, and see it all in
 // Changes, read back through the API each time.
 import { expect, test } from '../harness/fixtures';
+import { App } from '../harness/app';
 
 test('Home opens on the stock world', async ({ app, page }) => {
   await app.goto();
@@ -47,6 +48,33 @@ test('editing an item saves it, and Changes lists it', async ({ app, api }) => {
   await list.chip('Changed').click();
   await expect(list.rows).toHaveCount(1);
   await expect(list.rows.first()).toContainText('chainmail hauberk');
+});
+
+test('a record changed in another tab since the card opened is not overwritten', async ({ app, api, page }) => {
+  const mine = await app.record('Items', [14]);
+  const other = new App(await page.context().newPage());
+  const theirs = await other.record('Items', [14]);
+
+  // edits to different fields both stand
+  await theirs.set('AC', 177);
+  await theirs.save();
+  await mine.set('Weight', 99);
+  await mine.save();
+  let row = await api.row('Items', [14]);
+  expect([row.values['AC'], row.values['Weight']]).toEqual([177, 99]);
+
+  // the same field: the second save is refused, its card shows theirs with its own edit kept
+  await theirs.set('AC', 150);
+  await theirs.save();
+  await mine.set('AC', 160);
+  await mine.root.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(app.toast('changed since you opened it')).toBeVisible();
+  expect((await api.row('Items', [14])).values['AC']).toBe(150);
+  await expect(mine.field('AC')).toHaveValue('160');
+  // saving again puts it over theirs
+  await mine.save();
+  row = await api.row('Items', [14]);
+  expect(row.values['AC']).toBe(160);
 });
 
 test('undo and redo from the Changes tray', async ({ app, api }) => {
@@ -168,4 +196,42 @@ test('taking one change back from its row in the tray', async ({ app, api }) => 
 test('a record the world lacks says so', async ({ app, page }) => {
   await app.goto('#/items/1');
   await expect(page.getByText('There is no item 1 in this world.')).toBeVisible();
+});
+
+test('a number field left blank saves as 0', async ({ app, api }) => {
+  const card = await app.record('Items', [14]);
+  await card.set('AC', '');
+  await card.save();
+  expect((await api.row('Items', [14])).values['AC']).toBe(0);
+});
+
+test("a field's problem shows under it, clear of the strip beside it", async ({ app }) => {
+  const card = await app.record('Items', [14]);
+  await card.set('AC', 'abc');
+  const why = app.page.getByRole('status').filter({ hasText: 'Not a number.' });
+  await expect(why).toBeVisible();
+  const input = (await card.field('AC').boundingBox())!;
+  const reason = (await why.boundingBox())!;
+  expect(reason.y).toBeGreaterThanOrEqual(input.y + input.height - 1);
+  expect(reason.x + reason.width).toBeLessThanOrEqual(input.x + 160);
+});
+
+test('Delete says what still names the record', async ({ app }) => {
+  await app.record('Items', [14]);
+  await app.page.getByRole('button', { name: 'Delete item 14' }).click();
+  await expect(app.page.getByText('Still named by 3 monsters and 2 shops, which will then name an item that is not there.')).toBeVisible();
+  await app.page.getByRole('button', { name: 'Keep it' }).click();
+});
+
+test('searching "dark" offers the Starlight theme before records', async ({ app, page }) => {
+  await app.goto();
+  await page.keyboard.press('Control+k');
+  const pal = page.locator('.palette[role=dialog]');
+  await pal.getByRole('combobox').fill('dark mode');
+  const first = pal.getByRole('option').first();
+  await expect(first).toContainText('Theme:');
+  await pal.getByRole('combobox').fill('dark');
+  await expect(pal.getByRole('option').first()).toContainText('Theme:');
+  await pal.getByRole('option', { name: /Theme: Starlight/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-dd', 'starlight');
 });

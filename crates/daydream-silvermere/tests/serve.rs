@@ -35,8 +35,21 @@ async fn silvermere_serves_an_export_and_locks_daydream_out() {
             let _server = serve(&bin, &db.url, &ROOMS);
             let e = export(&realm, &db.url, &ExportOptions::default()).await;
             assert!(matches!(e, Err(Error::Running { .. })), "{e:?}");
-            let e = import(&realm, &db.url, &ImportOptions::default()).await;
-            assert!(matches!(e, Err(Error::Running { .. })), "{e:?}");
+            // a SQLite file is read from a copy while silvermere runs on it; PostgreSQL waits
+            let read = tempfile::tempdir().unwrap();
+            empty_realm(read.path(), LayoutSet::Dos);
+            let e = import(
+                &Realm::open(read.path()).unwrap(),
+                &db.url,
+                &ImportOptions::default(),
+            )
+            .await;
+            if pg {
+                assert!(matches!(e, Err(Error::Running { .. })), "{e:?}");
+            } else {
+                let r = e.unwrap();
+                assert!(r.iter().all(|t| t.inserted == 30), "{r:?}");
+            }
         }
         // stopped: Daydream gets in again
         import(&realm, &db.url, &ImportOptions::default())

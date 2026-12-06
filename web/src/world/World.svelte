@@ -64,7 +64,7 @@
   import { COLOUR_BY, palette, styleFrom, type ColourBy, type MapStyle } from './look';
   import { SPRAY, wiresOf, type End, type Wire, type WireKind, type WiresFor } from './wires';
   import type { Host } from './host';
-  import { cellKey, cellsOf, OPPOSITE, spotsOf, STEP, type Spot } from './layout';
+  import { cellKey, cellsOf, mostNamed, OPPOSITE, spotsOf, STEP, type Spot } from './layout';
   import { DIR_WORDS, KEY_DIR, kindName, mapName, type MapFile, type MapLink, type MapName, type MapNote, type MapRoom, type PinCell, type Scripts, type When } from './model';
   import type { Noter } from './noter.svelte';
   import { Scene, type Camera, type Ghost, type Hit, type Layers, type LegendEntry, type Stub } from './scene';
@@ -117,6 +117,8 @@
   let level = $state(0);
   let levelList = $state.raw<[number, number, string][]>([]);
   let levelsOpen = $state(false);
+  /** In levels, every level at once, each on a sheet of its own (else one at a time, the level below faint). */
+  let allLevels = $state(read('dd-map-sheets', 'all') !== 'one');
   /** The map's style (its own colours, or the theme's), its palette, and the theme's (All maps keeps the theme's). */
   const styleRead = styleFrom(read('dd-map-style', 'theme'));
   let mapStyle = $state<MapStyle>(styleRead);
@@ -209,6 +211,14 @@
 
   /** Whether the hint fits along the bottom, between the map's edge and the overview. */
   const roomy = $derived(width - card >= 900);
+  /** Build mode's buttons for when there is no keyboard: direction, arrow, words. */
+  const PAD: [number, string, string][] = [
+    [5, '↖', 'northwest'], [0, '↑', 'north'], [4, '↗', 'northeast'],
+    [3, '←', 'west'], [2, '→', 'east'],
+    [7, '↙', 'southwest'], [1, '↓', 'south'], [6, '↘', 'southeast'],
+    [8, 'U', 'up'], [9, 'D', 'down'],
+  ];
+  const DIRS_AREA = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'u', 'd'];
   /** Whether the colourings fit along the top beside the tools (else they are under Show alone, as on a small screen). */
   const wideTop = $derived(width - card >= 1000);
   /** How many of the legend's colours show before "more" (none on a phone: they would cover the map). */
@@ -448,7 +458,7 @@
     }
   }
 
-  const WIRE_NAMES: Record<WireKind, string> = { teleport: 'Teleport', spell: 'Spell teleport', remote: 'Remote action', death: 'Death room', hangup: 'Hang-up room', control: 'Control room' };
+  const WIRE_NAMES: Record<WireKind, string> = { teleport: 'Teleport', spell: 'Spell teleport', remote: 'Remote action', death: 'Death room', hangup: 'Hang-up room' };
 
   /** What a wire says when pointed at; `n` of them share a chip, to rooms of another map (or rooms this map lacks), or from one. */
   function wireTip(w: Wire, n = 1): { title: string; sub: string } {
@@ -463,7 +473,6 @@
     const go = w.to.map === map && !scene?.by.has(w.to.room) ? ` Map ${map} has no room ${w.to.room}.` : ' Click to go there.';
     if (w.kind === 'death') return { title: `Death room: ${b}`, sub: `Whoever dies in ${a} wakes in ${b} (its Death Room).${go}` };
     if (w.kind === 'hangup') return { title: `Hang-up room: ${b}`, sub: `Whoever leaves the game in ${a}, or hangs up, comes back in ${b} (its Exit Room).${go}` };
-    if (w.kind === 'control') return { title: `Control room: ${b}`, sub: `Its Max Area caps the monsters ${a} and the other rooms it controls spawn between them.${go}` };
     const t = w.target;
     const by = w.source?.table === 'Spells' ? `spell ${w.source.key[0]}, ${w.source.name || 'unnamed'}` : t?.table === 'Textblocks' ? `text block ${t.record}: ${t.what}` : 'its Remote Action exit';
     const how = setOff(w.when, a);
@@ -480,6 +489,10 @@
     if (h.ghost) {
       const from = named(selected?.room ?? 0);
       const way = DIR_WORDS[h.ghost.dir] ?? '';
+      if (h.ghost.dir > 7) {
+        const up = h.ghost.dir === 8;
+        return { title: `Dig a room ${up ? 'up (U)' : 'down (D)'}`, sub: `A copy of ${from} a level ${up ? 'up' : 'down'}, joined by ${up ? 'up and down' : 'down and up'}. To put a whole shape there, hold a stamp over the room and pick ${up ? 'Above' : 'Below'} in the stamps.` };
+      }
       if (h.ghost.to === null) return { title: `Dig a room ${way}`, sub: `A copy of ${from}, with an exit each way. Drag it out for a corridor, or onto a room to join that one.` };
       return { title: `Join ${way} to ${named(h.ghost.to)}`, sub: `An exit each way between ${from} and room ${map}/${h.ghost.to}. Drag it onto another room to join that one instead.` };
     }
@@ -538,7 +551,7 @@
     // the room selected is where Build mode goes back to when an undo takes its rooms away
     if (on && selected) visited = [...visited.filter((v) => v !== selected!.room), selected.room].slice(-50);
     if (on && !selected && scene?.layout) choose(scene.start, 'centre', false);
-    live = on ? 'Build mode: the arrow keys dig, join and walk.' : 'Build mode off.';
+    live = on ? (roomy ? 'Build mode: the arrow keys dig, join and walk.' : 'Build mode: the arrows dig, join and walk.') : 'Build mode off.';
     sfx('toggle');
   }
 
@@ -953,7 +966,7 @@
   function levelled() {
     const st = scene?.stack;
     level = scene?.level ?? 0;
-    levelList = st ? [...st.of].map(([z, l]) => [z, l.at.size, l.labels[0]?.text ?? '']) : [];
+    levelList = st ? [...st.of].map(([z, l]) => [z, l.at.size, mostNamed(l.labels)]) : [];
   }
 
   /** Shows level `z`; if none of its rooms are in view, all of them. */
@@ -962,6 +975,18 @@
     const n = levelList.find(([x]) => x === z)?.[1] ?? 0;
     live = `Level ${signed(z)}: ${n.toLocaleString()} room${n === 1 ? '' : 's'}.`;
     sfx('pop');
+  }
+
+  /** Every level at once, or one at a time: the selected room stays in view. */
+  function setAllLevels(on: boolean) {
+    if (on === allLevels || !scene) return;
+    allLevels = on;
+    write('dd-map-sheets', on ? 'all' : 'one');
+    scene.setSheets(on);
+    if (selected) scene.keepInView(selected.room);
+    else scene.fit();
+    live = on ? `Every level of map ${map} at once, the highest at the top.` : `One level of map ${map} at a time: level ${signed(level)}.`;
+    sfx('toggle');
   }
 
   /** The next level up (`by` 1) or down (-1) that has rooms. */
@@ -996,6 +1021,10 @@
     get pins() {
       return pins;
     },
+    get levels() {
+      return levels;
+    },
+    setLevels,
     get nameMax() {
       return nameMax;
     },
@@ -1510,6 +1539,7 @@
     scene.setColour(colourBy);
     scene.setLayers(layers);
     scene.setStyle(mapStyle);
+    scene.setSheets(allLevels);
     // for the browser tests (e2e/harness/map.ts): where rooms and cells are drawn on the canvas
     Object.assign(canvas, {
       ddProbe: {
@@ -1645,7 +1675,7 @@
           </div>
           <div class="menu-sep"></div>
           <a class="menu-item" href="#/map-classic/{map || 1}{selected ? `/${selected.room}` : ''}">
-            <span>The old map<span class="sub">NMR's 41 by 41 grid, with its room digger</span></span>
+            <span>The old map<span class="sub">A 41 by 41 grid, with its room digger</span></span>
           </a>
         </Popover.Content>
       </Popover.Portal>
@@ -1793,6 +1823,7 @@
         </Popover.Portal>
       </Popover.Root>
       <button type="button" class="btn icon sm ghost" onclick={() => stepLevel(-1)} disabled={level <= (levelList[0]?.[0] ?? 0)} title="A level down (>)" aria-label="A level down"><ChevronDown size={16} /></button>
+      <button type="button" class="btn icon sm ghost all" class:on={allLevels} aria-pressed={allLevels} onclick={() => setAllLevels(!allLevels)} title={allLevels ? 'One level at a time' : 'Every level at once'} aria-label="Every level at once"><LayersIcon size={16} /></button>
     </div>
   {/if}
 
@@ -1826,12 +1857,22 @@
     <WorldView bind:this={worldView} {maps} {names} {links} current={map} pal={themePal} onopen={fromWorld} onclose={closeWorld} />
   {/if}
 
+  {#if building && !roomy && !stamping && !picking}
+    <!-- no keyboard to hand (a phone, a narrow window): the arrow keys as buttons -->
+    <div class="float dig-pad glass" role="group" aria-label="Dig, join or walk">
+      {#each PAD as [d, glyph, word] (d)}
+        <button type="button" class="pad-btn" style:grid-area={DIRS_AREA[d]} aria-label={word} title={word} onclick={() => build(d, takeCount())}>{glyph}</button>
+      {/each}
+      <button type="button" class="pad-btn name" style:grid-area="c" disabled={!selected} onclick={() => void startNaming()} aria-label="Name the room" title="Name the room">Aa</button>
+    </div>
+  {/if}
+
   {#if roomy && !walking}
     <div class="float hint map-hint glass" aria-hidden="true">
       {#if note}
         {note}
       {:else if stamper?.kind}
-        <b class="mode">Stamp</b> click to put it down <span class="kbd">R</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">Esc</span> put away
+        <b class="mode">Stamp</b> click to put it down <span class="kbd">Q</span><span class="kbd">E</span> turn <span class="kbd">X</span><span class="kbd">Y</span> mirror {#if stamper.kind.sizes.length}<span class="kbd">[</span><span class="kbd">]</span> size {/if}{#if stamper.kind.random}<span class="kbd">Space</span> roll {/if}<span class="kbd">J</span> join <span class="kbd">U</span><span class="kbd">D</span> {stamper.rise === 8 ? 'above' : stamper.rise === 9 ? 'below' : 'a level up, down'} <span class="kbd">Esc</span> put away
       {:else if stamping}
         <b class="mode">Stamps</b> pick a shape <span class="kbd">1</span>…<span class="kbd">9</span> <span class="kbd">S</span> put them away
       {:else if picking && selector}
@@ -1843,7 +1884,7 @@
       {:else if building && reachNote}
         <b class="mode">{reachNote[0]}</b> {reachNote[1]} {#if reachDrag}<span class="kbd">Esc</span> cancel{:else}· click to make it{/if}
       {:else if building}
-        <b class="mode">Build</b><span class="kbd">←↑→↓</span> dig or join <span class="kbd">3</span><span class="kbd">→</span> a line <span class="kbd">Shift</span> click a line <span class="kbd">.</span> again <span class="kbd">Enter</span> name <span class="kbd">B</span> done
+        <b class="mode">Build</b><span class="kbd">←↑→↓</span> dig or join <span class="kbd">U</span><span class="kbd">D</span> up, down <span class="kbd">3</span><span class="kbd">→</span> a line <span class="kbd">Shift</span> click a line <span class="kbd">.</span> again <span class="kbd">Enter</span> name <span class="kbd">B</span> done
       {:else if selected}
         <span class="kbd">←↑→↓</span> walk its exits <span class="kbd">U</span><span class="kbd">D</span> up and down {#if levelList.length > 1}<span class="kbd">&lt;</span><span class="kbd">&gt;</span> levels {/if}<span class="kbd">P</span> playtest <span class="kbd">N</span> note <span class="kbd">Shift 2</span> close up
       {:else}
@@ -1979,6 +2020,8 @@
     display: flex; flex-direction: column; align-items: center; min-width: 40px; padding: 3px 4px; border: 0; border-radius: 10px;
     background: var(--lilac-2); color: var(--lilac-ink); box-shadow: none; line-height: 1.1;
   }
+  .lift .all { border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+  .lift .all.on { color: var(--accent); }
   .lift :global(.lv small) { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; opacity: .8; }
   .lift :global(.lv b) { font: 800 16px var(--font-display, Fredoka, sans-serif); }
 
@@ -2015,6 +2058,12 @@
     .overview { width: auto; }
     .mini { display: none; }
   }
+  .dig-pad {
+    right: 12px; bottom: 84px; display: grid; gap: 5px; padding: 8px; border-radius: 18px;
+    grid-template-areas: "nw n ne u" "w c e ." "sw s se d"; grid-template-columns: repeat(4, 42px); grid-template-rows: repeat(3, 42px);
+  }
+  .pad-btn { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 12px; font: 800 18px/1 var(--font-ui); touch-action: manipulation; }
+  .pad-btn.name { font-size: 13px; }
   /* walking on a phone: the tools make way for the map (the walk's panel goes back to editing) */
   @media (max-width: 760px) {
     .walking .build-btn { display: none; }

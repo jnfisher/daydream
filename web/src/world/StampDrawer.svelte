@@ -2,6 +2,7 @@
   The stamp drawer, beside the map in Build mode (a sheet along the bottom of a small screen): the
   shapes to put down (keys 1 to 9 pick the first nine), then the stamps saved from the map with
   Select, and for the one held, its size, turn and mirror, a fresh roll of a random one, whether
+  it goes on the level shown or a level above or below the room it is aimed at (U, D), whether
   it joins the rooms it touches, leaves the rooms already there alone (Shift) or replaces the
   exits in its way (Alt), the room its new rooms copy, and what putting it down where it is would
   do. A saved one held can be deleted (Ctrl+Z brings it back).
@@ -9,11 +10,14 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
   import Dices from '@lucide/svelte/icons/dices';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
@@ -145,11 +149,20 @@
         </div>
       {/each}
       <div class="acts">
-        <button type="button" class="btn sm" onclick={() => st.rotate()} title="Turn it a quarter clockwise (R)"><RotateCw size={14} />Turn</button>
+        <button type="button" class="btn sm" onclick={() => st.rotate(-1)} title="Turn it a quarter counter-clockwise (Q)" aria-label="Turn left"><RotateCcw size={14} />{#if !touch}<span class="kbd">Q</span>{/if}</button>
+        <button type="button" class="btn sm" onclick={() => st.rotate()} title="Turn it a quarter clockwise (E or R)" aria-label="Turn right"><RotateCw size={14} />{#if !touch}<span class="kbd">E</span>{/if}</button>
         <button type="button" class="btn sm" onclick={() => st.flip('x')} title="Mirror it left to right (X)"><ArrowLeftRight size={14} />X</button>
         <button type="button" class="btn sm" onclick={() => st.flip('y')} title="Mirror it top to bottom (Y)"><ArrowUpDown size={14} />Y</button>
         {#if kind.random}<button type="button" class="btn sm" onclick={() => st.roll()} title="Another one (Space)"><Dices size={14} />Roll</button>{/if}
         {#if kind.saved}<button type="button" class="btn sm ghost" onclick={() => void st.drop()} title="Delete this stamp{touch ? '' : ' (Ctrl+Z brings it back)'}"><Trash2 size={14} />Delete</button>{/if}
+      </div>
+      <div class="where">
+        <div class="seg" role="radiogroup" aria-label="Which level">
+          <button type="button" role="radio" aria-checked={st.rise === 0} class:on={st.rise === 0} onclick={() => st.setRise(0)} title="On the level it is aimed at">This level</button>
+          <button type="button" role="radio" aria-checked={st.rise === 8} class:on={st.rise === 8} onclick={() => st.setRise(8)} title="A level above the room it is aimed at, joined to it by up{touch ? '' : ' (U)'}"><ArrowUp size={13} />Above{#if !touch}<span class="kbd">U</span>{/if}</button>
+          <button type="button" role="radio" aria-checked={st.rise === 9} class:on={st.rise === 9} onclick={() => st.setRise(9)} title="A level below the room it is aimed at, joined to it by down{touch ? '' : ' (D)'}"><ArrowDown size={13} />Below{#if !touch}<span class="kbd">D</span>{/if}</button>
+        </div>
+        {#if st.rise}<p class="faint rise">Aim its way in at a room: the stamp goes on the level {st.rise === 8 ? 'above' : 'below'}, its way in joined to that room by {st.rise === 8 ? 'up' : 'down'}.</p>{/if}
       </div>
       <div class="switches">
         <label>
@@ -226,6 +239,14 @@
   .size .n { min-width: 22px; text-align: center; font-weight: 800; }
   .acts { display: flex; flex-wrap: wrap; gap: 5px; }
   .acts .btn { gap: 4px; }
+  .acts .kbd { height: 16px; font-size: 10px; color: var(--ink-3); }
+  .where { display: flex; flex-direction: column; gap: 5px; }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+  .seg button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-height: 28px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; font-size: 12px; font-weight: 800; color: var(--ink-2); box-shadow: none; }
+  .seg button:hover:not(.on) { background: var(--surface-3); }
+  .seg button.on { background: var(--mint-2); color: var(--ink); box-shadow: 0 0 0 1px var(--outline); }
+  .seg .kbd { height: 16px; font-size: 10px; color: var(--ink-3); margin-left: 2px; }
+  .rise { margin: 0; font-size: 11.5px; font-weight: 700; line-height: 1.35; }
   .switches { display: flex; flex-direction: column; gap: 6px; }
   .switches label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
   .switches span:not(.kbd) { flex: 1; }

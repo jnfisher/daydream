@@ -257,6 +257,40 @@ export interface SharedWith {
   some: MessageUser[];
 }
 
+/** A monster a room may spawn (`/api/room-spawns`). */
+export interface SpawnMonster {
+  number: number;
+  name: string;
+  index: number;
+  /** `Game Limit`: how many may be alive at once (0: no limit). */
+  limit: number;
+  /** `Regen Time`: hours a killed one-of-a-kind monster waits to come back. */
+  regen_hours: number;
+  /** Its `Type`. */
+  kind: number;
+  /** How likely one spawn's pick lands on it, 0 to 1 (the pool's only). */
+  chance?: number;
+}
+
+/** What a room spawns (`/api/room-spawns`). */
+export interface RoomSpawns {
+  type: number;
+  group: number;
+  min: number;
+  max: number;
+  regen: number;
+  delay: number;
+  /** Whether it spawns from its group at all. */
+  spawns: boolean;
+  perm: SpawnMonster | null;
+  control: { room: number; name: string; max_area: number } | null;
+  max_area: number;
+  /** How many rooms of its map name it as their Control Room. */
+  controls: number;
+  /** The group's monsters it may spawn, in the order the game walks them. */
+  pool: SpawnMonster[];
+}
+
 /** Where a monster group spawns (`/api/spawns`). */
 export interface Ladder {
   group: number;
@@ -439,7 +473,14 @@ export interface CheckInfo {
   warn: number;
   note: number;
   ok: number;
+  /** Findings (not `ok`) the stock 1.11p world has too, left out of the counts. */
+  stock: number;
+  /** Findings (not `ok`) left alone, left out of the counts. */
+  left: number;
 }
+
+/** Where a finding stands: news, one the stock 1.11p world has too, or one left alone. */
+export type Standing = 'new' | 'stock' | 'left';
 
 /**
  * What a check found about one record: something players meet (`warn`), something worth a
@@ -459,6 +500,9 @@ export interface Finding {
   suggest: string[];
   /** It all as plain text. */
   text: string;
+  /** What it says about which record, hashed (hex): what Leave it keeps. */
+  print: string;
+  standing: Standing;
 }
 
 /** A health check across the world (`/api/checks/health`): what is wrong that has a sure fix,
@@ -479,6 +523,19 @@ export interface Health {
   notes: string[];
   /** The history's name for its fix; null when it has no sure fix. */
   fix: string | null;
+  /** What it found, split by where it stands: the news, what the stock world has too, and
+   * what was left alone. */
+  new: HealthPart;
+  stock: HealthPart;
+  left: HealthPart;
+}
+
+/** Part of what a health check found. */
+export interface HealthPart {
+  level: Health['level'];
+  records: number;
+  values: number;
+  list: { table: string; key: number[] }[];
 }
 
 /** What putting a health check right did (or, as a preview, would do). */
@@ -574,6 +631,8 @@ export const api = {
     call<Omit<Row, 'values'> & { values: Row['values'] | null }>('GET', `${t(table)}/row${k(key)}&missing=null`),
   /** Where a monster group spawns: its monsters by Index, and its rooms by Index range. */
   spawns: (group: number) => call<Ladder>('GET', `/api/spawns?group=${group}`),
+  /** What a room spawns: its pool with each monster's chance, its limits. */
+  roomSpawns: (map: number, room: number) => call<RoomSpawns>('GET', `/api/room-spawns?map=${map}&room=${room}`),
   /** The rows of every table that name a record; for a message, what each use reads. */
   references: (table: string, key: Cell[]) =>
     call<References>('GET', `/api/references?table=${encodeURIComponent(table)}&key=${encodeURIComponent(JSON.stringify(key))}`),
@@ -589,7 +648,7 @@ export const api = {
   ownMessage: (table: string, key: Cell[], number: number) =>
     call<{ number: number; lines: string[]; columns: string[]; swapped: number }>('POST', '/api/messages/own', { table, key, number }),
   /** The checks that read the wiring: each with its counts, and a page of findings, warnings first. */
-  checks: (q: { check?: CheckId; level?: Finding['level'][]; offset?: number; limit?: number } = {}) =>
+  checks: (q: { check?: CheckId; level?: Finding['level'][]; offset?: number; limit?: number; stock?: 'show' } = {}) =>
     call<Checks>(
       'GET',
       `/api/checks?${new URLSearchParams({
@@ -597,6 +656,7 @@ export const api = {
         ...(q.level ? { level: q.level.join(',') } : {}),
         offset: String(q.offset ?? 0),
         limit: String(q.limit ?? 50),
+        ...(q.stock ? { stock: q.stock } : {}),
       })}`,
     ),
   /** The findings about one record, or resting on it. */
@@ -605,7 +665,12 @@ export const api = {
   /** The health checks, in the order Home shows them. */
   health: () => call<{ checks: Health[] }>('GET', '/api/checks/health'),
   /** Puts a health check right as one step of the history. */
-  healthFix: (check: HealthId, dryRun = false) => call<HealthFix>('POST', '/api/checks/health/fix', { check, dry_run: dryRun }, dryRun),
+  healthFix: (check: HealthId, dryRun = false, only?: Standing) =>
+    call<HealthFix>('POST', '/api/checks/health/fix', { check, dry_run: dryRun, ...(only ? { only } : {}) }, dryRun),
+  /** Leaves a health check's news alone, or wiring findings by their prints (or, with `leave`
+   * false, brings them back). */
+  leave: (what: { check?: HealthId; prints?: string[] }, leave = true) =>
+    call<{ left: number }>('POST', '/api/checks/leave', { ...what, leave }, true),
   /** NMR's lists: every limited item and where its copies are. */
   limitedItems: (scan: Scan) => call<{ items: LimitedItem[] }>('GET', `/api/reports/limited-items?${scanned(scan)}`),
   /** Every place one item is. */
@@ -617,8 +682,10 @@ export const api = {
   spawnRuns: () => call<{ runs: SpawnRun[] }>('GET', '/api/reports/room-indexes'),
   /** Spelling leaves a word alone from now on (or, with `accept` false, checks it again). */
   acceptWord: (word: string, accept = true) => call<{ words: string[] }>('POST', '/api/checks/words', { word, accept }, true),
-  save: (table: string, key: Cell[], values: Record<string, Cell>) =>
-    call<Report>('PUT', `${t(table)}/row${k(key)}`, { values }),
+  /** `expect`: what the editor saw in each column it changed; a record changed since
+   * (another tab, an agent) answers 409 and nothing is written. */
+  save: (table: string, key: Cell[], values: Record<string, Cell>, expect?: Record<string, Cell>) =>
+    call<Report>('PUT', `${t(table)}/row${k(key)}`, expect ? { values, expect } : { values }),
   insert: (table: string, values: Record<string, Cell>) =>
     call<Report>('POST', `${t(table)}/row`, { values }),
   remove: (table: string, key: Cell[]) => call<Report>('DELETE', `${t(table)}/row${k(key)}`),
@@ -680,6 +747,9 @@ export const api = {
   /** The Monster Group/Index Changer: the monsters, then the rooms that spawn them, as one step. */
   moveIndexes: (changes: IndexChange[], dryRun: boolean, label?: string) =>
     call<Plans>('POST', '/api/tools/monster-indexes', { changes, dry_run: dryRun, label }, dryRun),
+  /** The experience every level takes, times `factor`: every class's and race's EXP %, as one step. */
+  expToLevel: (factor: number, dryRun: boolean, label?: string) =>
+    call<Plans>('POST', '/api/tools/exp-to-level', { factor, dry_run: dryRun, label }, dryRun),
   /** NMR's Database Importer: an export (`.mdb` or NMR's JSON) brought in, previewed or as one step. */
   importNmr: (file: Blob, options: ImportNmr, dryRun: boolean) =>
     call<{ dry_run: boolean; reports: Report[]; step?: number | null }>(
@@ -702,7 +772,7 @@ export const api = {
   silvermereExport: (body: { database: string | null; reset_state: boolean; keep_extra: boolean; no_raw: boolean }, dryRun: boolean) =>
     call<{ dry_run: boolean; tables: SilvermereTable[] }>('POST', '/api/silvermere/export', { ...body, dry_run: dryRun }, dryRun),
   /** Rewrites the world from a silvermere database, previewed or as one step. */
-  silvermereImport: (body: { database: string | null; keep_extra: boolean }, dryRun: boolean) =>
+  silvermereImport: (body: { database: string | null; keep_extra: boolean; users: boolean }, dryRun: boolean) =>
     call<{ dry_run: boolean; tables: SilvermereTable[]; step?: number | null }>('POST', '/api/silvermere/import', { ...body, dry_run: dryRun }, dryRun),
   mmeInfo: () => call<MmeInfo>('GET', '/api/mme'),
   /** The MME export's tables and how many rows each would hold; the world is only read. */
