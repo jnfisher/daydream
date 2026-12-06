@@ -7,7 +7,7 @@ import { expect, test } from '../harness/fixtures';
 import { Attacks, editText, GridView, Picker, section } from '../harness/editors';
 
 test.describe('spells', () => {
-  test('the spell and its power save, and survive reopening the game', async ({ app, api, world }) => {
+  test('the spell and its power save, and survive reopening the game', async ({ page, app, api, world }) => {
     const card = await app.record('Spells', [1]);
     await expect(card.title).toHaveText('magic missile');
     const spell = section(card, 'The spell');
@@ -25,9 +25,15 @@ test.describe('spells', () => {
     const want = { Name: 'magic dart', 'Short Name': 'mdar', Level: 2, Mana: 3, 'Magery A': 2, Min: 5, Max: 15, 'LVLS Max Increase': 3 };
     expect((await api.row('Spells', [1])).values).toMatchObject(want);
     expect(await api.changes()).toEqual([expect.objectContaining({ table: 'spells', how: 'changed', what: 'spell 1' })]);
+    // the tray reads the changes a moment after a save: let it, or that read can land while
+    // the server is down and the tray keeps showing none
+    await app.changes.expectCount(1);
 
     await world.restart();
     expect((await api.row('Spells', [1])).values).toMatchObject(want);
+    // open the page afresh, as after reopening the game, so the tray's count is read anew
+    await page.reload();
+    await app.ready();
     const again = await app.record('Spells', [1]);
     await expect(again.title).toHaveText('magic dart');
     await expect(section(again, 'Its power').field('Base Max')).toHaveValue('15');
