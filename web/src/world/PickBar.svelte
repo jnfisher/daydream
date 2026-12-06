@@ -21,6 +21,7 @@
   import Pencil from '@lucide/svelte/icons/pencil';
   import Pipette from '@lucide/svelte/icons/pipette';
   import Plus from '@lucide/svelte/icons/plus';
+  import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Skull from '@lucide/svelte/icons/skull';
   import SquareDashed from '@lucide/svelte/icons/square-dashed';
   import StampIcon from '@lucide/svelte/icons/stamp';
@@ -29,9 +30,11 @@
   import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
   import X from '@lucide/svelte/icons/x';
   import type { Component } from 'svelte';
+  import { api } from '../api';
+  import { descProblem, descText } from '../desc';
   import { MONSTER_GROUP, ROOM_TYPE } from '../layouts';
   import { LIGHT_PICKS, lightWord } from './light';
-  import { BRUSH_SIZES, mapValue, PAINT_FIELDS, PICK_FIELDS, PICK_MODES, PICK_TOOLS, sharedOf, STAMP_NAME_MAX, STAMP_ROOMS_MAX, stampName, type PaintField, type PickField, type PickTool } from './picks';
+  import { BRUSH_SIZES, DESC_COLUMNS, DESC_LINE_MAX, descLines, mapValue, PAINT_FIELDS, PICK_FIELDS, PICK_MODES, PICK_TOOLS, sharedOf, STAMP_NAME_MAX, STAMP_ROOMS_MAX, stampName, type PaintField, type PickField, type PickTool } from './picks';
   import { saved, sizeOf, wire } from './saved.svelte';
   import type { Selector } from './selector.svelte';
 
@@ -61,9 +64,9 @@
   const paintProblem = $derived(sel.problemOf(paintDef, paint));
 
   const TOOL_ICONS: Record<PickTool, Component<{ size?: number }>> = { box: SquareDashed, lasso: Lasso, brush: Brush, wand: WandSparkles, paint: PaintRoller };
-  const FIELD_ICONS: Record<PickField['id'], Component<{ size?: number }>> = { name: Type, light: SunDim, monsters: Skull, control: Flag, type: House };
+  const FIELD_ICONS: Record<PickField['id'], Component<{ size?: number }>> = { name: Type, looks: ScrollText, light: SunDim, monsters: Skull, control: Flag, type: House };
   /** Paint's fields, by the words the map's colours use. */
-  const PAINT_NAMES: Record<PaintField, string> = { light: 'Light', monsters: 'Monsters', control: 'Area' };
+  const PAINT_NAMES: Record<PaintField, string> = { looks: 'Description', light: 'Light', monsters: 'Monsters', control: 'Area' };
 
   /** What each way of picking does, for a mouse and for a finger. */
   const HOW: Record<Exclude<PickTool, 'paint'>, [string, string]> = {
@@ -71,8 +74,8 @@
     lasso: ['Draw around rooms; a click picks one.', 'Draw around rooms; a tap picks one.'],
     brush: ['Paint over rooms to pick them.', 'Paint over rooms to pick them.'],
     wand: [
-      'Click a room for the rooms joined to it in its colour. Colour the map by area, monsters or light to pick by those.',
-      'Tap a room for the rooms joined to it in its colour. Colour the map by area, monsters or light to pick by those.',
+      'Click a room for the rooms joined to it in its colour. Colour the map by description, area, monsters or light to pick by those.',
+      'Tap a room for the rooms joined to it in its colour. Colour the map by description, area, monsters or light to pick by those.',
     ],
   };
 
@@ -88,6 +91,9 @@
   let open = $state<PickField['id'] | 'stamp' | null>(null);
   let text = $state('');
   let nums = $state<(number | null)[]>([]);
+  /** A description typed for the rooms, and whether it is being read from them. */
+  let desc = $state('');
+  let reading = $state(false);
   const editing = $derived(PICK_FIELDS.find((f) => f.id === open) ?? null);
 
   function edit(f: PickField) {
@@ -99,18 +105,35 @@
     const first = rooms[0];
     const from = s && s !== 'mixed' ? s.one : first ? f.columns.map((c) => mapValue(first, c) ?? 0) : [];
     if (f.id === 'name') text = s && s !== 'mixed' ? String(from[0] ?? '') : '';
+    else if (f.id === 'looks') readDesc(s && s !== 'mixed' && Number(s.one[0]) >= 0 ? rooms[0] : undefined);
     else nums = from.map(Number);
     open = f.id;
   }
 
-  /** What is wrong with the values typed, if anything. */
-  const problem = $derived(editing ? sel.problemOf(editing, nums) : '');
+  /** The box starts with the description the rooms share, read from one of them (none: empty). */
+  async function readDesc(from: { room: number } | undefined) {
+    desc = '';
+    if (!from) return;
+    reading = true;
+    const m = map;
+    try {
+      const row = await api.row('Rooms', [m, from.room]);
+      if (open === 'looks' && m === map && !desc) desc = descText(DESC_COLUMNS.map((c) => String(row.values[c] ?? '')));
+    } catch {
+      // the box stays empty: a description is typed afresh
+    } finally {
+      reading = false;
+    }
+  }
+
+  const problem = $derived(editing?.id === 'looks' ? descProblem(desc) : editing ? sel.problemOf(editing, nums) : '');
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const f = editing;
     if (!f || problem) return;
-    sel.set(f, f.id === 'name' ? [['Name', text.trim()]] : f.columns.map((c, i) => [c, nums[i] as number]));
+    if (f.id === 'looks') sel.setDescription(descLines(desc));
+    else sel.set(f, f.id === 'name' ? [['Name', text.trim()]] : f.columns.map((c, i) => [c, nums[i] as number]));
     open = null;
   }
 
@@ -157,7 +180,12 @@
 
 <!-- The boxes for a field's values (all but the name): `nums` holds what is typed, a box to a column. -->
 {#snippet editor(f: PickField, nums: (number | null)[], focus: boolean)}
-  {#if f.id === 'light'}
+  {#if f.id === 'looks'}
+    {@const from = sel.roomOf(Number(nums[0]))}
+    <p class="note">
+      {#if from}Paints the description of <b>{sel.host.called(from.room)}</b>: {sel.paintWords(from)}. Its name stays.{:else}Take the description to paint from a room.{/if}
+    </p>
+  {:else if f.id === 'light'}
     <label class="line">
       <span>Light</span>
       <!-- svelte-ignore a11y_autofocus -->
@@ -296,6 +324,10 @@
                 {#if f.id === 'name'}
                   <!-- svelte-ignore a11y_autofocus -->
                   <input type="text" bind:value={text} maxlength={nameMax} spellcheck="false" autocomplete="off" aria-label="Name" placeholder={s.mixed ? 'A name for them all' : 'No name'} autofocus />
+                {:else if f.id === 'looks'}
+                  <!-- svelte-ignore a11y_autofocus -->
+                  <textarea class="desc" bind:value={desc} rows={DESC_COLUMNS.length} cols={DESC_LINE_MAX} spellcheck="true" aria-label="Description" placeholder={reading ? 'Reading it…' : s.mixed ? 'A description for them all' : 'No description'} autofocus></textarea>
+                  <p class="note">What players see when they look: up to {DESC_COLUMNS.length} lines of {DESC_LINE_MAX} letters. Their names stay.</p>
                 {:else}
                   {@render editor(f, nums, true)}
                 {/if}
@@ -374,6 +406,8 @@
   .modes { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
   .modes button { flex: 1 1 0; gap: 5px; min-height: 26px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; font-size: 12px; color: var(--ink-2); box-shadow: none; }
   .modes button:hover:not(.on) { background: var(--surface-3); }
+  .modes[aria-label='Paint'] { flex-wrap: wrap; }
+  .modes[aria-label='Paint'] button { flex: 1 1 auto; }
   .modes button.on { background: var(--lilac-2); color: var(--lilac-ink); box-shadow: 0 0 0 1px var(--line-2); }
   .how { margin: 0 4px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
   .size { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 12.5px; font-weight: 700; }
@@ -401,6 +435,7 @@
   .acts .on { background: var(--lilac-2); color: var(--lilac-ink); border-color: var(--outline); }
   .mask { font-size: 12px; font-weight: 800; color: var(--ink-2); }
   .edit input[type='text'] { width: 100%; }
+  .edit textarea.desc { width: 100%; resize: vertical; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.35; white-space: pre; overflow-x: auto; }
   .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 800; }
   .line label { display: flex; align-items: center; gap: 6px; }
   .line select { flex: 1; min-width: 0; }

@@ -585,6 +585,23 @@ export class Scene {
     this.retint();
   }
 
+  /** A description's legend words (a look's number, -1 for none). */
+  lookLabel(n: number): string {
+    if (n < 0) return 'No description';
+    return lookLabels(this.looks)[n] ?? 'A description';
+  }
+
+  /**
+   * A description typed for rooms, before the map is read again: a new number for it (-1 when
+   * it has no words), until the read after the save numbers it for good.
+   */
+  addLook(lines: readonly string[]): number {
+    const first = lines.map((l) => l.trim()).find((l) => l) ?? '';
+    if (!first) return -1;
+    this.looks = [...this.looks, { first, name: '', rooms: 0 }];
+    return this.looks.length - 1;
+  }
+
   setEdited(rooms: Set<number>): void {
     this.edited = rooms;
     if (this.colourBy === 'edits') this.retint();

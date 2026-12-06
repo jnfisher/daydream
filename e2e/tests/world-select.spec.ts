@@ -174,3 +174,52 @@ test('with rooms picked, Paint goes on those rooms only', async ({ page, api }) 
   await world.saved(/^Painted light .* on 2 rooms/);
   expect(await field(api, 'Light')).toEqual([-125, -125, 0, 0, 0, 0]);
 });
+
+test('a description is set on the rooms picked, painted from a room, and the map is coloured by it', async ({ page, api, app }) => {
+  const road = (n: number) => (n <= 3 ? { 'Desc 0': 'A dusty road.', 'Desc 1': 'Carts pass.' } : {});
+  const { world, bar } = await grid(page, api, road);
+  const desc = (rooms = ALL) => Promise.all(rooms.map(async (n) => { const v = (await api.row('Rooms', [M, n])).values; return [0, 1, 2].map((i) => String(v[`Desc ${i}`] ?? '').trim()).join('|'); }));
+
+  // the legend tells the road from rooms with none
+  await page.getByRole('radiogroup', { name: 'Colour rooms by' }).getByRole('radio', { name: 'Description' }).click();
+  const legend = page.locator('.legend');
+  await expect(legend).toContainText('Grid 1: A dusty road.');
+  await expect(legend).toContainText('No description');
+
+  // the rooms picked share no description: the box starts empty, and the one typed goes on them all
+  await world.drag(await around(world, 4, 5));
+  await bar.expectPicked(2);
+  await bar.set('Description', async (form) => {
+    const box = form.locator('textarea');
+    await expect(box).toHaveValue('');
+    await box.fill('A quiet glade.\nBirds sing.');
+  });
+  await world.saved(/^Set description on 2 rooms/);
+  expect(await desc()).toEqual(['A dusty road.|Carts pass.|', 'A dusty road.|Carts pass.|', 'A dusty road.|Carts pass.|', 'A quiet glade.|Birds sing.|', 'A quiet glade.|Birds sing.|', '||']);
+  await expect(legend).toContainText('Grid 4: A quiet glade.');
+  // names stay
+  expect((await api.row('Rooms', [M, 4])).values.Name).toMatch(/^Grid 4/);
+
+  // two rooms that share one: the box starts with it
+  await world.drag(await around(world, 1, 2));
+  await bar.expectPicked(2);
+  await bar.setter('Description').locator('button.row').click();
+  await expect(bar.setter('Description').locator('textarea')).toHaveValue('A dusty road.\nCarts pass.');
+  await bar.setter('Description').getByRole('button', { name: 'Cancel' }).click();
+  await bar.root.getByRole('button', { name: 'Clear' }).click();
+
+  // Paint takes the road's description from room 1 and puts it on room 6
+  await bar.tool('Paint');
+  await bar.paintField('Description');
+  await bar.root.getByRole('button', { name: 'Take from a room' }).click();
+  await world.click(1);
+  await expect(bar.root.locator('.edit.paint')).toContainText('A dusty road.');
+  for (let i = 0; i < 6; i++) await world.keys('[');
+  await world.click(6);
+  await world.saved(/^Painted description .* on room 30\/6/);
+  expect((await desc([6]))[0]).toBe('A dusty road.|Carts pass.|');
+
+  // one undo takes the paint back
+  await app.undoKey();
+  await expect.poll(async () => (await desc([6]))[0]).toBe('||');
+});

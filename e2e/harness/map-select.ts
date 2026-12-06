@@ -74,8 +74,8 @@ export class PickBar {
     await expect(form).toBeHidden();
   }
 
-  /** Paint's field: Light, Monsters or Area. */
-  async paintField(name: 'Light' | 'Monsters' | 'Area') {
+  /** Paint's field: Description, Light, Monsters or Area. */
+  async paintField(name: 'Description' | 'Light' | 'Monsters' | 'Area') {
     const b = this.root.getByRole('radiogroup', { name: 'Paint' }).getByRole('radio', { name });
     await b.click();
     await expect(b).toHaveAttribute('aria-checked', 'true');
