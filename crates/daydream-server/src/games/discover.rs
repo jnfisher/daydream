@@ -27,6 +27,11 @@
 //! environment file (`/etc/silvermere/env`) and `SILVERMERE_DATABASE_URL`. A database under
 //! another name (a fork's `quicksilver.db`) is found by what is in it: any SQLite file whose
 //! tables are silvermere's ([`is_silvermere_db`]).
+//!
+//! silvermere's backups are not games: `silvermere backup` (and its schedule) writes
+//! `silvermere-YYYYMMDD-HHMMSS.db` into its backups folder, often, and every one has
+//! silvermere's tables, so files named that way (under any name before the time, for a
+//! fork's) are passed over ([`is_backup_name`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -388,8 +393,8 @@ pub fn classify(dir: &Path, names: &[String], found_by: &str) -> Vec<Found> {
 }
 
 /// A file that could be silvermere's SQLite database under a name of its own: `.db`,
-/// `.sqlite`, `.sqlite3` or `.db3`, and not `silvermere.db` (found by name) nor a MajorMUD
-/// file (`WCC*.db`, wbtrv32's).
+/// `.sqlite`, `.sqlite3` or `.db3`, and not `silvermere.db` (found by name), a MajorMUD
+/// file (`WCC*.db`, wbtrv32's) nor a backup ([`is_backup_name`]).
 fn sqlite_candidate(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let Some((stem, ext)) = lower.rsplit_once('.') else {
@@ -399,6 +404,27 @@ fn sqlite_candidate(name: &str) -> bool {
         && matches!(ext, "db" | "sqlite" | "sqlite3" | "db3")
         && lower != "silvermere.db"
         && wcc_file(name).is_none()
+        && !is_backup_name(stem)
+}
+
+/// Whether a file's name, without its extension, is a backup's: `<name>-YYYYMMDD-HHMMSS`,
+/// as `silvermere backup` names them (`silvermere-20261207-031500.db`), or a fork does
+/// under its own name.
+fn is_backup_name(stem: &str) -> bool {
+    let Some(time) = stem
+        .len()
+        .checked_sub(16)
+        .and_then(|i| stem.split_at_checked(i))
+        .and_then(|(_, rest)| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    let b = time.as_bytes();
+    b.len() == 15
+        && b[8] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 8 || c.is_ascii_digit())
 }
 
 /// Whether `path` is a SQLite file with silvermere's tables ([`SILVERMERE_TABLES`]): only
@@ -826,7 +852,15 @@ mod tests {
 
     #[test]
     fn sqlite_candidates() {
-        for n in ["quicksilver.db", "World.SQLITE", "a.sqlite3", "b.db3"] {
+        for n in [
+            "quicksilver.db",
+            "World.SQLITE",
+            "a.sqlite3",
+            "b.db3",
+            "world-2026.db",
+            "silvermere-20261207.db",
+            "silvermere-2026120x-031500.db",
+        ] {
             assert!(sqlite_candidate(n), "{n}");
         }
         for n in [
@@ -838,9 +872,35 @@ mod tests {
             "x.db.lock",
             ".db",
             "notes.txt",
+            "silvermere-20261207-031500.db",
+            "quicksilver-20261207-031500.db",
+            "-20261207-031500.db",
         ] {
             assert!(!sqlite_candidate(n), "{n}");
         }
+    }
+
+    #[test]
+    fn silvermere_backups_are_not_games() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let backups = data.join("backups");
+        std::fs::create_dir_all(&backups).unwrap();
+        drop(silvermere_schema(&data.join("silvermere.db")));
+        for at in ["20261206-031500", "20261207-031500"] {
+            let file = format!("silvermere-{at}.db");
+            drop(silvermere_schema(&backups.join(&file)));
+            std::fs::create_dir_all(backups.join(format!("{file}.assets"))).unwrap();
+        }
+        // what a restore leaves beside the live database
+        std::fs::write(data.join("silvermere.db.pre-restore-20261207-040000"), b"").unwrap();
+        let found = discover(&Roots {
+            dirs: vec![(tmp.path().to_path_buf(), 3)],
+            skip: Vec::new(),
+            guarded: Vec::new(),
+        });
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(found[0].label.contains("silvermere"), "{}", found[0].label);
     }
 
     #[test]
