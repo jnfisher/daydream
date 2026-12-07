@@ -28,7 +28,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/world.png" alt="The World: map 1 of the stock world drawn on one canvas, rooms coloured by place, with Town Gates open in a card beside it" width="100%">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/world-starlight.png"><img src="docs/images/world.png" alt="The World: map 1 of the stock world drawn on one canvas, rooms coloured by place, with Town Gates open in a card beside it" width="100%"></picture>
 </p>
 
 ## ✨ What is it?
@@ -110,17 +110,21 @@ byte for byte, checked in CI) and writes the file MMUD Explorer reads.
 <tr>
 <td width="50%" valign="top">
 
-**🌙 Starlight, for night owls**<br>
-The same map in the dark theme. Colour rooms by place, area, monsters, light, or your own edits.
+**🌗 Two themes**<br>
+**Daydream** by day, **Starlight** by night (here's the other one). Colour rooms by place, area,
+monsters, light, or your own edits.
 
-<img src="docs/images/world-starlight.png" alt="The World map in the Starlight theme">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-daydream.png">
+  <img src="docs/images/map-starlight.png" alt="The World map in Daydream's other theme">
+</picture>
 </td>
 <td width="50%" valign="top">
 
 **🚶 Walk your world**<br>
 Press `P` and playtest: the game's own text, exits, locked doors and tolls, without a server.
 
-<img src="docs/images/walk.png" alt="Walk mode: a pretend player walking north along Estwall Street, the room text shown as the game prints it">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/walk-starlight.png"><img src="docs/images/walk.png" alt="Walk mode: a pretend player walking north along Estwall Street, the room text shown as the game prints it"></picture>
 </td>
 </tr>
 <tr>
@@ -130,14 +134,14 @@ Press `P` and playtest: the game's own text, exits, locked doors and tolls, with
 Every record as a card. Here, a dwarven axe's Max Hit against its Speed, among every 1H Sharp
 weapon in the world.
 
-<img src="docs/images/item.png" alt="The item card for the dwarven axe, with each number drawn among its peers and a scatter of Max Hit against Speed">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/item-starlight.png"><img src="docs/images/item.png" alt="The item card for the dwarven axe, with each number drawn among its peers and a scatter of Max Hit against Speed"></picture>
 </td>
 <td valign="top">
 
 **🧵 Story**<br>
 A merchant's whole conversation, from greeting to the scripts that take your platinum.
 
-<img src="docs/images/story-graph.png" alt="The dwarven merchant's story: its talk block, topics, scripts, items and messages laid out as a graph">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/story-graph-starlight.png"><img src="docs/images/story-graph.png" alt="The dwarven merchant's story: its talk block, topics, scripts, items and messages laid out as a graph"></picture>
 </td>
 </tr>
 <tr>
@@ -146,14 +150,14 @@ A merchant's whole conversation, from greeting to the scripts that take your pla
 **🚀 Publish**<br>
 What goes out, the checks, and every step of how it gets into the game. Hold the button to send.
 
-<img src="docs/images/publish.png" alt="The Publish page: one change to the dwarven axe, no blockers, and the steps to write it into Worldgroup">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/publish-starlight.png"><img src="docs/images/publish.png" alt="The Publish page: one change to the dwarven axe, no blockers, and the steps to write it into Worldgroup"></picture>
 </td>
 <td valign="top">
 
 **🔧 The Workshop**<br>
 NMR's big tools, by their new names and their old ones. Each one previews before it changes a thing.
 
-<img src="docs/images/workshop.png" alt="The Workshop: Experience and gold, Drop rates, Bulk edit, Where is it, Renumber records, and NMR's lists">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/workshop-starlight.png"><img src="docs/images/workshop.png" alt="The Workshop: Experience and gold, Drop rates, Bulk edit, Where is it, Renumber records, and NMR's lists"></picture>
 </td>
 </tr>
 <tr>
@@ -162,14 +166,14 @@ NMR's big tools, by their new names and their old ones. Each one previews before
 **🏡 Home**<br>
 Your world at a glance: what's waiting to publish, its health, and checks that read the wiring.
 
-<img src="docs/images/home.png" alt="Home: a greeting from Reverie, what is waiting to publish, health, wiring checks and record counts">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-starlight.png"><img src="docs/images/home.png" alt="Home: a greeting from Reverie, what is waiting to publish, health, wiring checks and record counts"></picture>
 </td>
 <td valign="top" align="center">
 
 **📱 In your pocket**<br>
 The whole editor fits on a phone.
 
-<img src="docs/images/phone.png" alt="Daydream's Home on a phone, in the Starlight theme" width="55%">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-starlight.png"><img src="docs/images/phone.png" alt="Daydream's Home on a phone" width="55%"></picture>
 </td>
 </tr>
 </table>
