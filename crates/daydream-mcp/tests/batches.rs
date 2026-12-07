@@ -179,6 +179,46 @@ fn a_clone_copies_a_row_with_changes() {
     assert!(e.contains("no column Colour"), "{e}");
 }
 
+/// A copied monster must not bring the original's live count: with `Active` at its Game
+/// Limit, the game would never spawn the copy (a tester's "giant cave bear", 2026-12-07).
+#[test]
+fn a_cloned_monster_is_not_alive_in_the_game() {
+    let tmp = tempfile::tempdir().unwrap();
+    empty_realm(tmp.path());
+    let server = Server::new(tmp.path(), Options::default());
+    let mut c = Client::new(&server);
+    let p = c.call(
+        "preview_edits",
+        json!({ "edits": area_edits(1, [1, 2], 1, 1) }),
+    );
+    c.call("apply_edits", json!({ "token": p["token"] }));
+    let p = c.call(
+        "preview_edits",
+        json!({ "edits": [{ "op": "update", "table": "Monsters", "key": [1], "values": {
+            "Game Limit": 1, "Active": 1, "Date Killed": 5153, "Time Killed": 4000 } }] }),
+    );
+    c.call("apply_edits", json!({ "token": p["token"] }));
+
+    let p = c.call(
+        "preview_edits",
+        json!({ "edits": [
+            { "op": "clone", "table": "Monsters", "from": [1], "values": { "Number": 2, "Name": "giant cave bear" } },
+            { "op": "clone", "table": "Monsters", "from": [1], "values": { "Number": 3, "Active": 1 } }
+        ] }),
+    );
+    c.call("apply_edits", json!({ "token": p["token"] }));
+    let copy = c.call("get_row", json!({ "table": "Monsters", "key": [2] }));
+    assert_eq!(copy["values"]["Game Limit"], 1);
+    for col in ["Active", "Date Killed", "Time Killed"] {
+        assert_eq!(copy["values"][col], 0, "{col}");
+    }
+    // the original keeps its own count, and a value the agent gives still wins
+    let orig = c.call("get_row", json!({ "table": "Monsters", "key": [1] }));
+    assert_eq!(orig["values"]["Active"], 1);
+    let asked = c.call("get_row", json!({ "table": "Monsters", "key": [3] }));
+    assert_eq!(asked["values"]["Active"], 1);
+}
+
 #[test]
 fn rows_are_found_on_the_server() {
     let tmp = tempfile::tempdir().unwrap();

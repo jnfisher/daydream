@@ -268,6 +268,8 @@ export interface SpawnMonster {
   regen_hours: number;
   /** Its `Type`. */
   kind: number;
+  /** `Active`: how many the game counts alive now (at `limit`, it spawns nothing). */
+  active: number;
   /** How likely one spawn's pick lands on it, 0 to 1 (the pool's only). */
   chance?: number;
 }

@@ -568,6 +568,10 @@ pub struct SpawnPick {
     pub regen_hours: i64,
     /// Its `Type` (Guard, Angel, ...).
     pub kind: i64,
+    /// `Active`: how many the game counts alive now. At its `Game Limit` it spawns nothing
+    /// until one dies (silvermere `generate_monster`), so a count left over from a copied
+    /// record keeps a new monster from ever spawning.
+    pub active: i64,
 }
 
 /// What a room spawns, and what governs it.
@@ -678,6 +682,7 @@ pub fn room_spawns(
             limit: v("Game Limit"),
             regen_hours: v("Regen Time"),
             kind: v("Type"),
+            active: v("Active"),
         }
     };
     let perm = (perm_no != 0)
