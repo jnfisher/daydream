@@ -63,6 +63,12 @@
     return '';
   }
 
+  /** At its Game Limit by the game's own count: it spawns nothing until one is killed. */
+  const held = (m: SpawnMonster) => m.limit > 0 && m.active >= m.limit;
+  function heldNote(m: SpawnMonster): string {
+    return `The game counts ${n(m.active)} of it alive (Active) against a Game Limit of ${n(m.limit)}, so it spawns nothing until one is killed. If none is in the game, the count came with a copy of another monster.`;
+  }
+
   /** How the room fills, in a sentence, or why nothing comes. */
   const how = $derived.by(() => {
     const s = got;
@@ -98,6 +104,7 @@
         <button type="button" class="link" onclick={() => inspect({ table: 'Monsters', key: [got!.perm!.number], name: got!.perm!.name })}>{got.perm.name || `monster ${got.perm.number}`}</button>
         <span class="faint">(Perm NPC), made again whenever it is not alive and a player comes in.</span>
       </p>
+      {#if held(got.perm)}<p class="empty held">{heldNote(got.perm)}</p>{/if}
     {/if}
     {#if got.type <= 3 && (got.max > 0 || got.regen > 0 || got.type === 3)}
       <dl class="facts" role="group" aria-label="Spawn fields">
@@ -127,6 +134,7 @@
                 <button type="button" class="link" onclick={() => inspect({ table: 'Monsters', key: [m.number], name: m.name })}>{m.name || `monster ${m.number}`}</button>
                 <span class="no">#{m.number}</span>
                 {#if lim}<span class="lim">{lim}</span>{/if}
+                {#if held(m)}<span class="lim warn">{heldNote(m)}</span>{/if}
               </td>
               <td class="r num">{m.index}</td>
               <td class="r">
@@ -187,6 +195,7 @@
   .link:hover:not(:disabled) { background: none; text-decoration: underline; }
   .rules { margin: 0; padding-left: 18px; display: grid; gap: 3px; color: var(--ink-2); font-weight: 600; line-height: 1.45; }
   .empty { font-weight: 700; color: var(--warn); }
+  .lim.warn { color: var(--warn); }
   @container (max-width: 360px) {
     .bar { display: none; }
   }

@@ -147,6 +147,13 @@ fn clone_edit(realm: &Realm, e: &Value) -> Result<Edit, ToolError> {
     let row = rows::find_row(&all, &index, &key)
         .ok_or_else(|| bad(format!("{} {} not found", t.name, rows::key_display(&key))))?;
     let mut values = rows::row_json(&all, row);
+    // a clone is a new record: none of it is alive in the game, nor ever killed. A copied
+    // `Active` counts the original's live one against the clone's Game Limit for good.
+    for c in run_time(t.name) {
+        if let Some(v) = values.get_mut(*c) {
+            *v = Value::from(0);
+        }
+    }
     let overrides = match e.get("values") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(o)) => o.clone(),
@@ -169,6 +176,15 @@ fn clone_edit(realm: &Realm, e: &Value) -> Result<Edit, ToolError> {
         table: t.name.to_string(),
         values,
     })
+}
+
+/// A table's columns that are the game's run-time state, not content: a clone starts them
+/// at 0 (the browser's Copy does the same).
+pub fn run_time(table: &str) -> &'static [&'static str] {
+    match table {
+        "Monsters" => &["Active", "Date Killed", "Time Killed"],
+        _ => &[],
+    }
 }
 
 /// The message numbers a batch's clones copy into: above the realm's highest and any the

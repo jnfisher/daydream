@@ -331,12 +331,21 @@
     }
   }
 
+  /**
+   * Columns that are the game's run-time state, not content: a copy starts them at 0. A copied
+   * monster's `Active` would otherwise count the original's live one against its own Game
+   * Limit, and it would never spawn.
+   */
+  const RUN_TIME: Record<string, string[]> = { Monsters: ['Active', 'Date Killed', 'Time Killed'] };
+
   /** A new record under `k`: a copy of the one open (its changes saved first), or a new one. */
   async function create(k: Cell[], copy: boolean) {
     const t = table;
     if (!t) return;
     if (copy && draft?.dirty && !(await save())) return;
     const values: Record<string, Cell> = copy && draft?.row ? { ...draft.row.values } : {};
+    // a copy is a new record: none of it is alive in the game, nor ever killed
+    if (copy) for (const c of RUN_TIME[t.name] ?? []) if (c in values) values[c] = 0;
     t.key.forEach((c, i) => (values[c] = k[i] ?? null));
     writing = true;
     try {
