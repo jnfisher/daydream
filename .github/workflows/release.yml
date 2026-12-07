@@ -88,6 +88,7 @@ jobs:
           dir="daydream-${{ steps.v.outputs.version }}-${{ matrix.name }}"
           rm -rf dist out && mkdir -p "dist/$dir" out
           cp "$BIN" README.md LICENSE "dist/$dir/"
+          mkdir -p "dist/$dir/docs" && cp docs/guide.md "dist/$dir/docs/"
           if [ "$KIND" = msvc ]; then
             (cd dist && 7z a -tzip "../out/$dir.zip" "$dir" > /dev/null)
           else
