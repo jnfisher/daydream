@@ -572,6 +572,25 @@ pub struct SpawnPick {
     /// until one dies (silvermere `generate_monster`), so a count left over from a copied
     /// record keeps a new monster from ever spawning.
     pub active: i64,
+    /// `Date Killed` and `Time Killed`, as the game's clock read then (`2026-12-07T22:40`);
+    /// `None` when it was never killed. A monster with a Game Limit of 1 waits its `Regen Time`
+    /// from then before it spawns again (silvermere-rules `spawn::unique_ready`).
+    pub killed: Option<String>,
+}
+
+/// A DOS date and time (`Date Killed`, `Time Killed`) as `YYYY-MM-DDTHH:MM`; `None` for no
+/// date (0) or one that is no day.
+pub fn dos_stamp(date: i64, time: i64) -> Option<String> {
+    let (d, t) = (date & 0xFFFF, time & 0xFFFF);
+    if d == 0 {
+        return None;
+    }
+    let (y, m, day) = (1980 + (d >> 9), (d >> 5) & 0xF, d & 0x1F);
+    let (h, min) = (t >> 11, (t >> 5) & 0x3F);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || min > 59 {
+        return None;
+    }
+    Some(format!("{y:04}-{m:02}-{day:02}T{h:02}:{min:02}"))
 }
 
 /// What a room spawns, and what governs it.
@@ -683,6 +702,7 @@ pub fn room_spawns(
             regen_hours: v("Regen Time"),
             kind: v("Type"),
             active: v("Active"),
+            killed: dos_stamp(v("Date Killed"), v("Time Killed")),
         }
     };
     let perm = (perm_no != 0)
@@ -835,7 +855,23 @@ pub fn missing(
 
 #[cfg(test)]
 mod tests {
-    use super::pick_chances;
+    use super::{dos_stamp, pick_chances};
+
+    #[test]
+    fn kill_stamps_read_as_the_game_wrote_them() {
+        // 2026-12-07 22:40
+        let date = ((2026 - 1980) << 9) | (12 << 5) | 7;
+        let time = (22 << 11) | (40 << 5);
+        assert_eq!(dos_stamp(date, time).as_deref(), Some("2026-12-07T22:40"));
+        assert_eq!(dos_stamp(0, time), None);
+        // NMR's columns are VB Integers: a date past 2043 comes as a negative number
+        let late = ((2045 - 1980) << 9) | (1 << 5) | 1;
+        assert_eq!(
+            dos_stamp(late - 65536, 0).as_deref(),
+            Some("2045-01-01T00:00")
+        );
+        assert_eq!(dos_stamp((10 << 9) | (13 << 5) | 1, 0), None);
+    }
 
     #[test]
     fn pick_chances_add_up_and_favour_the_last() {

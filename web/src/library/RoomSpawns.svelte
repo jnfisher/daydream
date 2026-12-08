@@ -50,7 +50,8 @@
 
   const n = (v: number) => v.toLocaleString();
   const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
-  const groupName = (g: number) => MONSTER_GROUP[g] ?? `group ${g}`;
+  /** The group's name with its number (NMR's "Group 1" is Mon Type 6, so the name alone misleads). */
+  const groupName = (g: number) => (MONSTER_GROUP[g] ? `${MONSTER_GROUP[g]} (${g})` : `group ${g}`);
   const pct = (c: number) => (c >= 0.995 ? '100%' : c < 0.001 ? 'under 0.1%' : `${(c * 100).toFixed(c < 0.1 ? 1 : 0)}%`);
   const range = (s: RoomSpawns) =>
     s.min === 0 ? `index ${s.max} or lower` : s.min === s.max ? `index ${s.min}` : `index ${s.min} to ${s.max}`;
@@ -66,7 +67,18 @@
   /** At its Game Limit by the game's own count: it spawns nothing until one is killed. */
   const held = (m: SpawnMonster) => m.limit > 0 && m.active >= m.limit;
   function heldNote(m: SpawnMonster): string {
-    return `The game counts ${n(m.active)} of it alive (Active) against a Game Limit of ${n(m.limit)}, so it spawns nothing until one is killed. If none is in the game, the count came with a copy of another monster.`;
+    return `The game counts ${n(m.active)} of it alive (Active) against a Game Limit of ${n(m.limit)}, so it spawns nothing until one is killed. If none is in the game, the count came with a copy of another monster: set its Active to 0 and publish (a running silvermere takes it at its next restart).`;
+  }
+
+  /** A one-of-a-kind monster's last kill, read as the game's clock wrote it (no time zone). */
+  const killedAt = (m: SpawnMonster) => (m.limit === 1 && m.regen_hours > 0 && m.killed ? new Date(`${m.killed}:00Z`) : null);
+  const when = (d: Date) => d.toLocaleString(undefined, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' });
+  /** When a killed one-of-a-kind monster comes back: its Regen Time after the kill (give or take an eighth). */
+  function waitNote(m: SpawnMonster): string {
+    const at = killedAt(m);
+    if (!at || Number.isNaN(at.getTime())) return '';
+    const back = new Date(at.getTime() + m.regen_hours * 3_600_000);
+    return `Last killed ${when(at)} (the game's clock). With a Game Limit of 1 and a Regen Time of ${hours(m.regen_hours)}, it comes back around ${when(back)}, not before. To bring it sooner, lower its Regen Time, or set its Date Killed and Time Killed to 0, and publish.`;
   }
 
   /** How the room fills, in a sentence, or why nothing comes. */
@@ -105,6 +117,7 @@
         <span class="faint">(Perm NPC), made again whenever it is not alive and a player comes in.</span>
       </p>
       {#if held(got.perm)}<p class="empty held">{heldNote(got.perm)}</p>{/if}
+      {#if waitNote(got.perm)}<p class="empty held">{waitNote(got.perm)}</p>{/if}
     {/if}
     {#if got.type <= 3 && (got.max > 0 || got.regen > 0 || got.type === 3)}
       <dl class="facts" role="group" aria-label="Spawn fields">
@@ -135,6 +148,7 @@
                 <span class="no">#{m.number}</span>
                 {#if lim}<span class="lim">{lim}</span>{/if}
                 {#if held(m)}<span class="lim warn">{heldNote(m)}</span>{/if}
+                {#if waitNote(m)}<span class="lim warn">{waitNote(m)}</span>{/if}
               </td>
               <td class="r num">{m.index}</td>
               <td class="r">

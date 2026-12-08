@@ -8,7 +8,7 @@
 //! `daydream_records` ([`crate::raw`]). [`import`] reads the rows back and rebuilds each
 //! record over its base ([`crate::records`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use daydream_store::{Realm, WbtrvDb};
 use daydream_types::ids::AccountId;
@@ -68,6 +68,11 @@ pub(crate) trait Kind {
     fn with_live(row: &Self::Row, _live: &Self::Row) -> Self::Row {
         row.clone()
     }
+    /// The record members that are live state [`Self::with_live`] keeps (a monster's
+    /// `curalive`, its kill date and time). A record whose state the realm itself changed
+    /// since it was last read from silvermere or written into it (an edit of `Active` in the
+    /// editors) has its state written all the same: the edit is the point.
+    const STATE_MEMBERS: &'static [&'static str] = &[];
 
     /// Decodes a stored record.
     fn decode(raw: &[u8], set: LayoutSet) -> std::result::Result<Self::Rec, DecodeError> {
@@ -259,6 +264,7 @@ impl Kind for Monsters {
     fn delete(row: &KnownMonster) -> (String, Vec<KeyArg>) {
         by_number("monsters", i64::from(row.number.0))
     }
+    const STATE_MEMBERS: &'static [&'static str] = &["curalive", "killdate", "killtime"];
     fn with_live(row: &KnownMonster, live: &KnownMonster) -> KnownMonster {
         let mut row = row.clone();
         row.curalive = live.curalive;
@@ -495,6 +501,15 @@ pub struct TableReport {
     pub unchanged: usize,
     /// Rows the destination had and the source does not.
     pub deleted: usize,
+    /// Rows the destination had whose live state the source's edits rewrote (a monster's
+    /// `Active` or kill time edited in the realm), where the destination keeps its own
+    /// otherwise.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub state_written: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// One realm record: where it is and its bytes.
@@ -542,6 +557,29 @@ fn read_realm<K: Kind>(realm: &Realm, ctx: &Ctx) -> Result<RealmTable<K>> {
     Ok(t)
 }
 
+/// The keys of the realm's records of `K` whose live state ([`Kind::STATE_MEMBERS`]) the
+/// realm changed since it was last read from its game or written back into it.
+fn state_edits<K: Kind>(realm: &Realm, ctx: &Ctx) -> Result<HashSet<String>> {
+    let mut keys = HashSet::new();
+    if K::STATE_MEMBERS.is_empty() {
+        return Ok(keys);
+    }
+    for c in daydream_store::changes::list(realm)?.changes {
+        if c.table != Some(K::TABLE)
+            || c.how != daydream_store::changes::How::Changed
+            || !c.members.iter().any(|m| K::STATE_MEMBERS.contains(m))
+        {
+            continue;
+        }
+        let r = K::decode(&c.record, ctx.set)
+            .map_err(|e| Error::Record(format!("{} record {}: {e}", c.stem, c.id)))?;
+        let row = K::to_row(&r, ctx)
+            .map_err(|e| Error::Record(format!("{} record {}: {e}", c.stem, c.id)))?;
+        keys.insert(K::key(&row));
+    }
+    Ok(keys)
+}
+
 /// What an export or import does with state (room floors, shop stock, monster kills,
 /// items in play).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -575,15 +613,27 @@ pub(crate) async fn export_table<K: Kind>(
         ..TableReport::default()
     };
     let theirs: HashMap<String, &K::Row> = have.iter().map(|r| (K::key(r), r)).collect();
+    // the rows whose live state the realm's own edits changed: written whatever `opts.state`
+    let edited = if opts.state == State::Keep {
+        state_edits::<K>(realm, ctx)?
+    } else {
+        HashSet::new()
+    };
     // a row is unchanged when the write leaves it as it is: its live state kept unless reset
+    // (or edited)
     let same = |had: &K::Row, row: &K::Row| match opts.state {
-        State::Keep => K::with_live(row, had) == *had,
-        State::Reset => row == had,
+        State::Keep if !edited.contains(&K::key(row)) => K::with_live(row, had) == *had,
+        _ => row == had,
     };
     for row in &t.rows {
         match theirs.get(&K::key(row)) {
             Some(had) if same(had, row) => report.unchanged += 1,
-            Some(_) => report.updated += 1,
+            Some(had) => {
+                report.updated += 1;
+                if edited.contains(&K::key(row)) && K::with_live(row, had) != *row {
+                    report.state_written += 1;
+                }
+            }
             None => report.inserted += 1,
         }
     }
@@ -597,7 +647,17 @@ pub(crate) async fn export_table<K: Kind>(
     if opts.dry_run {
         return Ok(report);
     }
-    K::put_many(db, &t.rows, opts.state.write()).await?;
+    if edited.is_empty() {
+        K::put_many(db, &t.rows, opts.state.write()).await?;
+    } else {
+        let (mine, rest): (Vec<K::Row>, Vec<K::Row>) = t
+            .rows
+            .iter()
+            .cloned()
+            .partition(|r| edited.contains(&K::key(r)));
+        K::put_many(db, &rest, opts.state.write()).await?;
+        K::put_many(db, &mine, StateWrite::Reset).await?;
+    }
     if opts.delete && !gone.is_empty() {
         let mut tx = db.pool().begin().await.map_err(crate::db::DbError::from)?;
         for r in gone {

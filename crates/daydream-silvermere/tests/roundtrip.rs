@@ -446,6 +446,77 @@ async fn live_state_is_kept_unless_reset() {
     }
 }
 
+/// A monster's `Active` edited in the realm reaches silvermere, though silvermere keeps its
+/// own live state for the rest: a copy that came with another monster's count, stuck at its
+/// Game Limit, is put right from the editor.
+#[tokio::test]
+async fn an_edited_active_count_is_written() {
+    use daydream_wcc::decode::{MonsterRecord, Record};
+    for pg in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        random_realm(dir.path(), LayoutSet::Dos, 4, 21);
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
+        let realm = Realm::open(dir.path()).unwrap();
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        // silvermere's world is the realm's from here, as after a publish
+        daydream_store::journal::establish(dir.path(), &[]).unwrap();
+        sqlx::any::install_default_drivers();
+        let pool = sqlx::AnyPool::connect(&url).await.unwrap();
+        sqlx::query("UPDATE monster_state SET curalive = 9")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // the realm sets one monster's Active to 0
+        let path = dir.path().join(format!(
+            "{}.db",
+            stem(daydream_wcc::tables::Table::Monsters, LayoutSet::Dos)
+        ));
+        let mut db = WbtrvDb::open(&path).unwrap();
+        let (id, bytes) = db.records().unwrap().into_iter().next().unwrap();
+        let mut m = MonsterRecord::decode(&bytes).unwrap();
+        m.curalive = 0;
+        let number = i64::from(m.number);
+        let mut out = bytes.clone();
+        let enc = m.encode();
+        out[..enc.len()].copy_from_slice(&enc);
+        db.update(id, &out).unwrap();
+        drop(db);
+        let realm = Realm::open(dir.path()).unwrap();
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        let mons = r.iter().find(|t| t.table == "monsters").unwrap();
+        assert_eq!((mons.updated, mons.state_written), (1, 1), "{}", quiet(&r));
+        let alive: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT monster_id, curalive FROM monster_state ORDER BY monster_id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        for (n, cur) in alive {
+            assert_eq!(cur, if n == number { 0 } else { 9 }, "monster {n}");
+        }
+        // written once: the next export keeps silvermere's count again
+        daydream_store::journal::establish(dir.path(), &[]).unwrap();
+        sqlx::query("UPDATE monster_state SET curalive = 3")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        assert!(r.iter().all(|t| t.updated == 0), "{}", quiet(&r));
+        let kept: i64 = sqlx::query_scalar("SELECT MIN(curalive) FROM monster_state")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 3);
+        pool.close().await;
+    }
+}
+
 /// A kept shop keeps the live stock of the slots that still sell the same item; a slot
 /// whose item changed in the realm (an item added to the shop) takes the realm's quantity,
 /// or the new item would never be in stock.
