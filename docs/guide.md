@@ -587,7 +587,8 @@ in one go, and refuses only on PostgreSQL. The export also keeps each record's b
 table of its own (`daydream_records`, which silvermere ignores), so an unchanged world comes
 back byte for byte and an edit made in silvermere changes only the bytes it stores. Live
 state silvermere already has (floors, shop stock, kills) is kept unless given
-`--reset-state`.
+`--reset-state`. A shop slot keeps silvermere's stock only while it sells the same item: an
+item added to a shop, or swapped into a slot, takes the quantity the realm gives it.
 
 ```sh
 cargo run -p daydream -- silvermere-export ./realm /srv/silvermere/data/silvermere.db --dry-run

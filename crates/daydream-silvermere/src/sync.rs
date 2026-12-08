@@ -221,8 +221,9 @@ numbered!(
     live | row,
     live | {
         let mut row = row.clone();
-        for (slot, had) in row.stock.iter_mut().zip(live.stock.iter()) {
-            slot.qty = had.qty;
+        let qty = crate::db::repo::shops::kept_qty(&row, live);
+        for (slot, q) in row.stock.iter_mut().zip(qty) {
+            slot.qty = q;
         }
         row
     }

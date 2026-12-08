@@ -159,6 +159,17 @@ fn stock_rows(stock: &ShopStock) -> Vec<Args> {
         .collect()
 }
 
+/// `new`'s stock as an export that keeps live state leaves it over `live`, silvermere's shop
+/// of the same number: a slot that still sells the item it sold keeps its live quantity; a
+/// slot whose item changed (an item added to the shop, or swapped for another) takes the
+/// quantity `new` gives it, so it is in stock when the editor said so.
+pub(crate) fn kept_qty(new: &Shop, live: &Shop) -> [u16; NSHOPITEMS] {
+    std::array::from_fn(|i| {
+        let (n, l) = (&new.stock[i], &live.stock[i]);
+        if n.item == l.item { l.qty } else { n.qty }
+    })
+}
+
 /// Inserts `s` (content and its stock from the record).
 pub(crate) async fn insert(conn: &mut Conn, s: &Shop) -> Result<()> {
     args(s)
@@ -299,14 +310,11 @@ impl<'a> Shops<'a> {
     /// table writer.
     pub async fn put_many(&self, shops: &[Shop], state: StateWrite) -> Result<()> {
         let mut tx = self.db.pool().begin().await?;
-        let mut existing = std::collections::HashSet::new();
+        // the shops silvermere has, with their items and live stock, when that stock is kept
+        let mut existing: HashMap<i64, Shop> = HashMap::new();
         if state == StateWrite::CreateMissing {
-            let rows = Args::new()
-                .query("SELECT number FROM shops".to_string())
-                .fetch_all(&mut *tx)
-                .await?;
-            for row in &rows {
-                existing.insert(Get::new(row, "shops").i64("number")?);
+            for s in load(&mut tx, &Scope::All).await? {
+                existing.insert(i64::from(s.number.0), s);
             }
         }
         // T-113: in multi-row statements, as the other content tables (T-108)
@@ -317,8 +325,22 @@ impl<'a> Shops<'a> {
             b.upsert("shops", COLS, &["number"], n, args(s));
             b.delete_children("shop_items", "shop", n);
             b.insert("shop_items", ITEM_COLS, item_rows(s));
-            if state.writes(existing.contains(&n)) {
-                stocks.push(ShopStock::of(s));
+            match existing.get(&n) {
+                // kept, but for the slots whose item changed (an item added to the shop)
+                Some(live) if !state.writes(true) => {
+                    let qty = kept_qty(s, live);
+                    if qty != ShopStock::of(live).qty {
+                        stocks.push(ShopStock {
+                            number: s.number,
+                            qty,
+                        });
+                    }
+                }
+                had => {
+                    if state.writes(had.is_some()) {
+                        stocks.push(ShopStock::of(s));
+                    }
+                }
             }
         }
         b.flush(&mut tx).await?;

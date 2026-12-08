@@ -139,3 +139,102 @@ async fn a_world_written_under_a_hold_is_taken_in_while_silvermere_runs() {
         assert!(r.iter().all(|t| t.inserted == 25), "{r:?}");
     }
 }
+
+/// An item added to a shop silvermere already has comes in stock: the export keeps the live
+/// stock of the shop's other slots but gives the added item the realm's quantity, and
+/// silvermere starts on it.
+#[tokio::test]
+async fn an_item_added_to_a_running_shop_is_in_stock_after_a_publish() {
+    let Some(bin) = silvermere_bin() else {
+        eprintln!("SILVERMERE_BIN is not set: skipped");
+        return;
+    };
+    for pg in backends() {
+        let first = tempfile::tempdir().unwrap();
+        random_realm(first.path(), LayoutSet::Dos, 30, 11);
+        // the realm edited: slot 0 of the lowest shop sells another item, four in stock
+        let scratch = database(pg).await;
+        export(
+            &Realm::open(first.path()).unwrap(),
+            &scratch.url,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+        sqlx::any::install_default_drivers();
+        let pool = sqlx::AnyPool::connect(&scratch.url).await.unwrap();
+        let (shop, slot, item): (i64, i64, i64) =
+            sqlx::query_as("SELECT shop, slot, item FROM shop_items ORDER BY shop, slot")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let added = item + 1;
+        sqlx::query(
+            "UPDATE shop_items SET item = $1, maxqty = 5, regentime = 0, regennum = 0, \
+             regenpct = 0 WHERE shop = $2 AND slot = $3",
+        )
+        .bind(added)
+        .bind(shop)
+        .bind(slot)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM shop_stock WHERE shop_id = $1 AND slot = $2")
+            .bind(shop)
+            .bind(slot)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO shop_stock (shop_id, slot, qty) VALUES ($1, $2, 4)")
+            .bind(shop)
+            .bind(slot)
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        let edited = tempfile::tempdir().unwrap();
+        empty_realm(edited.path(), LayoutSet::Dos);
+        import(
+            &Realm::open(edited.path()).unwrap(),
+            &scratch.url,
+            &ImportOptions::default(),
+        )
+        .await
+        .unwrap();
+
+        // the game: the first realm, played on
+        let db = database(pg).await;
+        export(
+            &Realm::open(first.path()).unwrap(),
+            &db.url,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+        drop(serve(&bin, &db.url, &ROOMS));
+        // published with the game stopped, live state kept
+        export(
+            &Realm::open(edited.path()).unwrap(),
+            &db.url,
+            &ExportOptions::default(),
+        )
+        .await
+        .unwrap();
+        let qty = || async {
+            let pool = sqlx::AnyPool::connect(&db.url).await.unwrap();
+            let q: Option<i64> =
+                sqlx::query_scalar("SELECT qty FROM shop_stock WHERE shop_id = $1 AND slot = $2")
+                    .bind(shop)
+                    .bind(slot)
+                    .fetch_optional(&pool)
+                    .await
+                    .unwrap();
+            pool.close().await;
+            q.unwrap_or(0)
+        };
+        assert_eq!(qty().await, 4, "the added item is in stock");
+        // and silvermere starts on it and keeps it
+        drop(serve(&bin, &db.url, &ROOMS));
+        assert_eq!(qty().await, 4);
+    }
+}
