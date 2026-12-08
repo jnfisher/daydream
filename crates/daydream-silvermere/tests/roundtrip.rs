@@ -446,6 +446,86 @@ async fn live_state_is_kept_unless_reset() {
     }
 }
 
+/// A kept shop keeps the live stock of the slots that still sell the same item; a slot
+/// whose item changed in the realm (an item added to the shop) takes the realm's quantity,
+/// or the new item would never be in stock.
+#[tokio::test]
+async fn a_shop_slot_with_a_new_item_takes_the_realms_stock() {
+    for pg in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        random_realm(dir.path(), LayoutSet::Dos, 4, 13);
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
+        let realm = Realm::open(dir.path()).unwrap();
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        sqlx::any::install_default_drivers();
+        let pool = sqlx::AnyPool::connect(&url).await.unwrap();
+        let qty = || async {
+            let rows: Vec<(i64, i64, i64)> =
+                sqlx::query_as("SELECT shop_id, slot, qty FROM shop_stock")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            rows.into_iter()
+                .map(|(s, k, q)| ((s, k), q))
+                .collect::<std::collections::HashMap<_, _>>()
+        };
+        // the realm's stock, as the first export wrote it
+        let realms = qty().await;
+        // the game sold and restocked: every slot now holds 50
+        let slots: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT shop, slot FROM shop_items ORDER BY shop, slot")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(!slots.is_empty());
+        sqlx::query("DELETE FROM shop_stock")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO shop_stock (shop_id, slot, qty) SELECT shop, slot, 50 FROM shop_items",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        // and silvermere sells something else in one slot than the realm now does
+        let (shop, slot) = slots[0];
+        sqlx::query("UPDATE shop_items SET item = item + 1 WHERE shop = $1 AND slot = $2")
+            .bind(shop)
+            .bind(slot)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        let shops = r.iter().find(|t| t.table == "shops").unwrap();
+        assert_eq!(shops.updated, 1, "{}", quiet(&r));
+        let after = qty().await;
+        for &(s, k) in &slots {
+            let want = if (s, k) == (shop, slot) {
+                realms.get(&(s, k)).copied().unwrap_or(0)
+            } else {
+                50
+            };
+            assert_eq!(
+                after.get(&(s, k)).copied().unwrap_or(0),
+                want,
+                "shop {s} slot {k}"
+            );
+        }
+        // and nothing is left to change
+        let r = export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        assert!(r.iter().all(|t| t.updated == 0), "{}", quiet(&r));
+        pool.close().await;
+    }
+}
+
 /// An export reports as changed only the rows whose content differs from silvermere's.
 #[tokio::test]
 async fn an_export_counts_only_what_changed() {
