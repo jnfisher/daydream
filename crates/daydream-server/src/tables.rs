@@ -18,7 +18,7 @@
 //! | `GET /api/tables/{table}/row?key=[...]&missing=null` | one row: `{key, values: {column: value}, published}`; with `missing=null`, a row the realm lacks is `values: null` rather than a 404 |
 //! | `GET /api/references?table=&key=[...]` | the rows that name a record: `{references: [{table, key, title, column, by}], more}`; for a message, each also says what it `reads` (`[{line, when, to, fills}]`, or `null` where the game does not read its lines one by one) |
 //! | `GET /api/spawns?group=` | where a monster group spawns: `{group, monsters: [[number, name, index]], ranges: [{min, max, rooms, maps: [[map, rooms]], names: [[name, rooms]]}], idle}` |
-//! | `GET /api/room-spawns?map=&room=` | what a room spawns: `{type, group, min, max, regen, delay, spawns, perm, control: {room, name, max_area}, max_area, controls, pool: [{number, name, index, chance, limit, regen_hours, kind, active}]}` (`perm` is a monster like the pool's, without its chance) |
+//! | `GET /api/room-spawns?map=&room=` | what a room spawns: `{type, group, min, max, regen, delay, spawns, perm, control: {room, name, max_area}, max_area, controls, pool: [{number, name, index, chance, limit, regen_hours, kind, active, killed}]}` (`perm` is a monster like the pool's, without its chance) |
 //! | `PUT /api/tables/{table}/row?key=[...]` | `{values}` over the row; the import's report |
 //! | `POST /api/tables/{table}/row` | `{values}` as a new row; the import's report |
 //! | `DELETE /api/tables/{table}/row?key=[...]` | removes the row; the report |
@@ -401,6 +401,7 @@ pub(crate) async fn room_spawns(
                 "regen_hours": p.regen_hours,
                 "kind": p.kind,
                 "active": p.active,
+                "killed": p.killed,
             });
             if chance {
                 v["chance"] = json!(p.chance);

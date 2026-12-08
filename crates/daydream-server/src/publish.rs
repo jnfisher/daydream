@@ -1573,6 +1573,19 @@ fn publish_live(s: &AppState, job: &Job, ctx: &Ctx, url: &str) -> Result<String,
             format!("{}: {} new, {} removed", t.table, t.inserted, t.deleted),
         );
     }
+    let state: usize = tables.iter().map(|t| t.state_written).sum();
+    if state > 0 {
+        // the engine keeps its own counts over a reload; it reads them from the database when
+        // it starts
+        job.log(
+            "write",
+            format!(
+                "Active or kill time written for {state} monster{}: silvermere uses {} from its next restart.",
+                if state == 1 { "" } else { "s" },
+                if state == 1 { "it" } else { "them" }
+            ),
+        );
+    }
     // silvermere's database holds the working copy's world: its changes count from here
     daydream_store::journal::establish(&ctx.realm_dir, &[])?;
     job.set("write", "done");
@@ -1703,6 +1716,16 @@ fn write_silvermere(job: &Job, ctx: &Ctx, url: &str, realm: &Realm) -> Result<()
         job.log(
             "write",
             format!("{}: {} new, {} removed", t.table, t.inserted, t.deleted),
+        );
+    }
+    let state: usize = tables.iter().map(|t| t.state_written).sum();
+    if state > 0 {
+        job.log(
+            "write",
+            format!(
+                "Active or kill time written for {state} monster{}.",
+                if state == 1 { "" } else { "s" }
+            ),
         );
     }
     // silvermere now holds the working copy's world: its changes count from here

@@ -201,7 +201,8 @@
     <label class="line">
       <span>Mon Type</span>
       <select bind:value={nums[0]}>
-        {#each Object.entries(MONSTER_GROUP) as [v, label] (v)}<option value={Number(v)}>{label}</option>{/each}
+        <!-- with the number, as the Library's field shows it: NMR's "Group 1" is Mon Type 6 -->
+        {#each Object.entries(MONSTER_GROUP) as [v, label] (v)}<option value={Number(v)}>{label} · {v}</option>{/each}
       </select>
     </label>
     <div class="line">

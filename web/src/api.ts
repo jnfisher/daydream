@@ -270,6 +270,8 @@ export interface SpawnMonster {
   kind: number;
   /** `Active`: how many the game counts alive now (at `limit`, it spawns nothing). */
   active: number;
+  /** `Date Killed` and `Time Killed` on the game's clock (`2026-12-07T22:40`), or null: never killed. */
+  killed?: string | null;
   /** How likely one spawn's pick lands on it, 0 to 1 (the pool's only). */
   chance?: number;
 }
