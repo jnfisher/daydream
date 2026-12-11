@@ -885,6 +885,7 @@ fn serve(
             token,
             silvermere,
             games,
+            desktop: None,
         };
         axum::serve(
             listener,
