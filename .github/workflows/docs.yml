@@ -1,0 +1,69 @@
+name: Docs site
+
+# Builds the documentation site (docs/, VitePress) and publishes it to GitHub Pages:
+# https://jnfisher.github.io/daydream/. Pull requests that touch docs/ only build it, so a
+# broken link or page fails there; pushes to main build and publish. Needs Settings › Pages ›
+# Source set to "GitHub Actions". The screenshots in docs/how-to/images are made by
+# docs-screens.yml, not here.
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the pages' "last updated" dates come from git
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: npm ci
+        working-directory: docs
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the site
+        working-directory: docs
+        run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

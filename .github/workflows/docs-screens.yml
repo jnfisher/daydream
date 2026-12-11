@@ -1,0 +1,106 @@
+name: Docs screenshots
+
+# Takes the how-to guides' pictures again (e2e/guides: each guide's steps done on a fresh stock
+# world, as the guide tells a reader to) and opens a pull request when any changed, so the
+# guides keep up with the UI. Runs weekly and by hand; never as part of a pull request's checks,
+# so CI stays fast. The guide specs also fail when a step stops working, which this run reports.
+# Opening the pull request needs Settings › Actions › General › "Allow GitHub Actions to create
+# and approve pull requests"; without it, the pictures are uploaded as an artifact instead.
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docs-screens
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # the browser tests' cache: main keeps it warm, this only reads it
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: e2e
+          save-if: false
+
+      - name: Build the server
+        run: cargo build -p daydream --locked
+
+      - name: Cache keys (stock package sha256, Playwright version)
+        id: keys
+        run: |
+          echo "stock=$(sed -n 's/^pub const SHA256: &str = "\(.*\)";/\1/p' crates/daydream-wcc/src/stock.rs)" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(sed -n 's/.*"@playwright\/test": "\(.*\)".*/\1/p' e2e/package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Stock data cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/daydream/stock/WCCMMUD_1.11p_DOS_MBBSEmu_v2.zip
+          key: stock-${{ steps.keys.outputs.stock }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: npm ci
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+
+      - name: Chromium cache
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.keys.outputs.playwright }}
+
+      - name: Chromium (installed when not cached)
+        if: steps.chromium.outputs.cache-hit != 'true'
+        working-directory: e2e
+        run: npx playwright install chromium
+
+      - name: Take the pictures
+        working-directory: e2e
+        env:
+          DAYDREAM_BIN: ${{ github.workspace }}/target/debug/daydream
+        run: |
+          python3 -m pip install --quiet pillow
+          npm run screens
+
+      - name: Pictures, when the pull request can't be opened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-screens
+          path: docs/how-to/images
+          retention-days: 14
+
+      - name: Open a pull request when a picture changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: docs/screens
+          commit-message: "Docs: take the how-to guides' pictures again"
+          title: "Docs: the how-to guides' pictures, taken again"
+          body: |
+            The weekly (or by-hand) run of `e2e/guides` took the how-to guides' pictures again, and some changed. Look them over in **Files changed** before merging.
+
+            Made by `.github/workflows/docs-screens.yml`.
+          add-paths: docs/how-to/images/*.png
+          delete-branch: true

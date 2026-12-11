@@ -1,0 +1,62 @@
+/* Daydream's palette (web/src/styles/tokens.css) over VitePress's own variables. Light is
+   "Daydream", dark is "Starlight", as in the app. */
+@font-face { font-family: 'Fredoka'; src: url('/fonts/fredoka.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'Nunito'; src: url('/fonts/nunito.woff2') format('woff2'); font-weight: 200 1000; font-display: swap; }
+
+:root {
+  --vp-font-family-base: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f3f5ff;
+  --vp-c-bg-soft: #f6f4ff;
+  --vp-c-text-1: #2e2650;
+  --vp-c-text-2: #5d5682;
+  --vp-c-text-3: #7d76a3;
+  --vp-c-brand-1: #b0216a;
+  --vp-c-brand-2: #d23f86;
+  --vp-c-brand-3: #ff7eb6;
+  --vp-c-brand-soft: #ffe0ee;
+  --vp-c-tip-1: #12704e;
+  --vp-c-tip-soft: #d6f7ea;
+  --vp-c-warning-1: #7d5800;
+  --vp-c-warning-soft: #fff2c6;
+  --vp-c-note-1: #19679f;
+  --vp-c-note-soft: #dcf0ff;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #ff7eb6 10%, #a98bff 55%, #6cc2ff 90%);
+  --vp-home-hero-image-background-image: radial-gradient(circle, #ffe0ee 0%, #ebe4ff 45%, transparent 70%);
+  --vp-home-hero-image-filter: blur(48px);
+}
+
+.dark {
+  --vp-c-bg: #13112a;
+  --vp-c-bg-alt: #1a1638;
+  --vp-c-bg-soft: #1f1b3d;
+  --vp-c-text-1: #f2efff;
+  --vp-c-text-2: #bdb6e6;
+  --vp-c-text-3: #9790c4;
+  --vp-c-divider: #332d5e;
+  --vp-c-gutter: #13112a;
+  --vp-c-brand-1: #ffb6d9;
+  --vp-c-brand-2: #ff8dc4;
+  --vp-c-brand-3: #d23f86;
+  --vp-c-brand-soft: #45203f;
+  --vp-c-tip-1: #a2f3d2;
+  --vp-c-tip-soft: #163d34;
+  --vp-c-warning-1: #ffe7a6;
+  --vp-c-warning-soft: #3b3117;
+  --vp-c-note-1: #ace0ff;
+  --vp-c-note-soft: #17334f;
+  --vp-home-hero-image-background-image: radial-gradient(circle, #45203f 0%, #2d2660 45%, transparent 70%);
+}
+
+h1, h2, h3, .VPHero .name, .VPHero .text, .VPNavBarTitle .title { font-family: 'Fredoka', 'Nunito', sans-serif; font-weight: 600; }
+
+/* screenshots: a soft frame so they sit apart from the page */
+.vp-doc img { border-radius: 10px; border: 1px solid var(--vp-c-divider); box-shadow: 0 6px 24px rgba(46, 38, 80, 0.12); }
+.vp-doc .VPImage, .vp-doc img[src$='.svg'] { border: 0; box-shadow: none; }
+.vp-doc kbd { font-family: var(--vp-font-family-mono); font-size: 0.85em; padding: 1px 6px; border: 1px solid var(--vp-c-divider); border-bottom-width: 2px; border-radius: 6px; background: var(--vp-c-bg-soft); }
+
+/* the screenshots are the point of a guide: give the page a little more width for them */
+@media (min-width: 1280px) {
+  .VPDoc.has-aside .content-container { max-width: 820px !important; }
+}

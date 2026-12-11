@@ -96,3 +96,19 @@ unzip it and run `npx playwright show-report playwright-report`.
 
 When adding a spec file, think about whether it belongs in the smoke list in `package.json`:
 keep the smoke run to about a minute.
+
+## The docs site's pictures
+
+The how-to guides on the docs site (`docs/how-to/`) show a picture for each step. They are
+taken by `guides/`, a spec per guide that does each step on a fresh world as the guide tells a
+reader to, and saves `docs/how-to/images/<guide>-<step>.png` with the control to press outlined
+(`guides/shots.ts`). They run on their own config, never with the tests above:
+
+```sh
+npm run screens                                   # every guide, then shrinks the pictures (needs Pillow)
+npx playwright test -c playwright.guides.config.ts guides/new-item.spec.ts   # one guide
+```
+
+Change a guide's steps and its spec together, and keep the picture names in step with the
+Markdown that shows them. `.github/workflows/docs-screens.yml` takes them all again weekly and
+opens a pull request when any changed.
