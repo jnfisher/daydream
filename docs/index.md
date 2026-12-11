@@ -32,9 +32,16 @@ features:
   - title: Change classes and races
     details: Adjust a class or race, then try it against a monster in the Combat lab before anyone plays it.
     link: /how-to/classes-and-races
+  - title: Build a new area
+    details: Start from a blank room, dig and stamp a whole area from the map, and put lairs in every other room.
+    link: /how-to/build-area
+  - title: Add a monster
+    details: Copy a monster, give it a free index in its group, and see every room it will turn up in.
+    link: /how-to/add-monster
+  - title: Groups and indexes
+    details: How rooms decide which monsters appear, explained once, with the free indexes in plain sight.
+    link: /how-to/groups-and-indexes
   - title: The full guide
     details: Every place, tool and key in Daydream, in detail.
     link: /guide
-  - title: Coming soon
-    details: Building a new area from the map, adding monsters and lairs, and how groups and indexes decide what spawns.
 ---

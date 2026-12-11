@@ -11,6 +11,7 @@
   import { inspect } from '../shell/state.svelte';
   import { messageOf } from '../shell/toasts.svelte';
   import type { Draft } from './draft.svelte';
+  import FreeIndexes from './FreeIndexes.svelte';
 
   let { draft, rowKey, version }: { draft: Draft; rowKey: Cell[]; version: number } = $props();
 
@@ -89,6 +90,9 @@
     if (el && strip) strip.scrollLeft = Math.max(0, el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2);
   });
 
+  /** The indexes the group's other monsters have. */
+  const usedByOthers = $derived(ladder && ladder.group === group ? ladder.monsters.filter(([n]) => n !== me).map(([, , ix]) => ix) : []);
+
   const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 </script>
 
@@ -139,6 +143,7 @@
         </div>
       {/each}
     </div>
+    <FreeIndexes used={usedByOthers} group="{groupName} ({group})" current={index} onpick={(ix) => draft.set('Index', String(ix))} />
     {#if ranges.length}
       <div class="ranges">
         <span class="faint">{chips === own ? `Index ${index} is within:` : "The group's rooms take:"}</span>

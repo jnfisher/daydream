@@ -56,6 +56,9 @@ export default defineConfig({
           { text: 'Experience and gold', link: '/how-to/experience-and-gold' },
           { text: 'Make a new item', link: '/how-to/new-item' },
           { text: 'Change classes and races', link: '/how-to/classes-and-races' },
+          { text: 'Build a new area', link: '/how-to/build-area' },
+          { text: 'Add a monster', link: '/how-to/add-monster' },
+          { text: 'Groups and indexes', link: '/how-to/groups-and-indexes' },
         ],
       },
       {

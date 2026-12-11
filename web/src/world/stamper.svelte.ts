@@ -11,6 +11,7 @@ import { cellKey, cellsOf, STEP, type Layout, type Spot } from './layout';
 import { KEY_DIR } from './model';
 import { kindOf, saved } from './saved.svelte';
 import type { MapTool, Pen } from './scene';
+import { blankRoom } from './build';
 import { brushOf, named, placed, request, stamped, STAMPS, summary, turned, UPRIGHT, type LinkSort, type Placed, type StampKind, type StampOptions, type Turn } from './stamps';
 
 const TAU = Math.PI * 2;
@@ -34,7 +35,7 @@ export class Stamper implements MapTool {
   rise = $state<0 | 8 | 9>(0);
   /** The held stamp as it would go down where it is aimed, and the room its new rooms copy. */
   ghost = $state.raw<Placed | null>(null);
-  brush = $state<number | null>(null);
+  brush = $state<number | 'blank' | null>(null);
   /** Put a level up or down: the room it rises from, the level it goes on, and how far it is drawn from where that level has its cells. */
   private lift: Lift | null = null;
   /** The cell the pointer last aimed it at: a second tap there puts it down. */
@@ -281,12 +282,20 @@ export class Stamper implements MapTool {
     return h.selected?.room ?? h.scene.start;
   }
 
+  /** The room the stamp's new rooms copy: the map's seed room when Build mode has one (`'blank'`: blank rooms), else the room it lands on or joins, else the fallback. */
+  private brushFor(p: Placed): number | 'blank' | null {
+    const seed = this.host.seed;
+    if (seed === 'blank') return 'blank';
+    if (seed !== null && this.host.scene.by.has(seed)) return seed;
+    return brushOf(p, this.fallback());
+  }
+
   /** The held stamp, drawn where it would go down. */
   private reghost() {
     const sc = this.host.scene;
     const p = this.aim ? this.placeAt(this.aim[0], this.aim[1], this.options()) : null;
     this.ghost = p;
-    this.brush = p ? brushOf(p, this.fallback()) : null;
+    this.brush = p ? this.brushFor(p) : null;
     sc.draw();
   }
 
@@ -305,8 +314,8 @@ export class Stamper implements MapTool {
       this.reghost();
       return;
     }
-    const brushNo = brushOf(p, this.fallback());
-    const brush = brushNo === null ? undefined : sc.by.get(brushNo);
+    const brushNo = this.brushFor(p);
+    const brush = brushNo === 'blank' ? blankRoom(0) : brushNo === null ? undefined : sc.by.get(brushNo);
     if (!brush) {
       sfx('nope');
       h.say('Pick a room first: new rooms copy it.');
@@ -335,7 +344,7 @@ export class Stamper implements MapTool {
       this.reghost();
     }
     sfx('pop');
-    const req = request(m0, brush.room, p, o, what);
+    const req = { ...request(m0, brush.room, p, o, what), ...(brushNo === 'blank' ? { blank: true } : {}) };
     // written once the edits before it are in, then the places its rooms are drawn in; Ctrl+Z
     // (or its toast) takes back both at once
     h.send(

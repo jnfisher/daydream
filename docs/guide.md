@@ -209,6 +209,14 @@ the cell clicked, along any of the eight ways. The hint bar says what it will ma
 is let go, and Esc lets go of it. Each edit shows at once and is written in turn, and its
 toast (or Ctrl+Z) undoes it.
 
+**New rooms** (beside the tools in Build mode and with the stamps) says what rooms dug or
+stamped on the map are made like: a copy of the room they are dug from (or a stamp lands on),
+as NMR's digger does; a copy of a **seed room**, a room set up as the new area should be (pick
+a room, then "copy … (the room selected)"); or **blank**, named "New room" with nothing else, to
+set up. Starting a new area: choose blank, dig its first room, name it and give it its
+description, light and monsters, make it the seed, and build; when the area is done, set its
+entrance room apart. The choice is kept for each map until the page is reloaded.
+
 In Build mode a room can also be dragged to a free cell, or moved a cell at a time with
 Shift and an arrow. The first move on a map keeps every room where it is drawn, so the map
 holds still from then on, and rooms dug later join it by their exits. So does the first join
@@ -266,6 +274,9 @@ shows what the rooms picked share, or **Mixed**, of their name, light, monsters 
 Min Index, Max Index and Max Regen), control room and room type, and sets any of them on them
 all as one step that one Ctrl+Z takes back: NMR's Mass Room Editor on just those rooms (the
 server answers the same at `POST /api/map/set`, and refuses a number its field cannot hold).
+**Every other room** keeps every other room picked, along their exits from the way in (which
+it leaves out), never two rooms next door to each other: pick an area, keep every other room,
+and set their room type to Lair.
 
 **Paint** (`5`, in the Select panel) is the region brush: it puts light, monsters (Mon Type,
 Min Index, Max Index and Max Regen) or a control room straight onto the rooms a drag goes
@@ -352,7 +363,8 @@ or after, and a tap or a drag up raises it to find another. A monster's card pla
 does: how often each is picked (the Attack % add up), how many blows its Energy buys, the
 lines each outcome sends to the player hit and to the room, and **Roll another round** for a
 round drawn as the game draws one. It also shows where the monster spawns (the rooms that
-take its Group and Index, and the group's monsters by Index) and how it is wired: its weapon,
+take its Group and Index, the group's monsters by Index, and its free indexes, with **Use** to
+put the first one in its Index) and how it is wired: its weapon,
 the lines a room reads when it arrives and dies, its names, and what it says. A text block's
 card says what it does as the game reads it, following the text as it is typed: a script's
 lines as steps in plain words ("Take 20 platinum, or say message 1458 and stop"), each record
@@ -458,7 +470,7 @@ change, which values go from what to what, and what is already so or left out. A
 one step of the history, so Undo (the toast's, Ctrl+Z or Changes) takes it all back until you
 publish. NMR's lists (the limited items and where their copies are, where one item is, the
 control rooms and the rooms that name them, who stands where, and the monsters of each group
-and index) stay current as you edit, open each record beside the page, and download as CSV.
+and index, with each group's free indexes) stay current as you edit, open each record beside the page, and download as CSV.
 Renumber moves records to new numbers, or a map's rooms to another map, and lists every
 record, ability and script it rewrites before it runs; a card's More menu opens it on that
 record (`#/workshop/renumber/items/868`). Monster groups moves a run of a group's indexes

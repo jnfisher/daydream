@@ -8,8 +8,8 @@
 //! | `POST /api/tools/merge-users?dry_run=` | body: a user file (`.DAT` or `.db`); what was copied |
 //! | `POST /api/tools/modify` | a [`Modify`](daydream_nmr::modify::Modify), `dry_run` and `label?` (the history's name for it); every change, then the write's report and the history's `step` |
 //! | `POST /api/tools/preset` | one of NMR's fixes ([`Preset`](daydream_nmr::presets::Preset)), `dry_run` and `label?`; as `modify` |
-//! | `POST /api/map/dig` | a [`Dig`](daydream_nmr::map::Dig) (`count` digs a line of new rooms) and `dry_run`; as `modify` |
-//! | `POST /api/map/stamp` | a [`Stamp`](daydream_nmr::map::Stamp) and `dry_run`; as `modify`, with `stamp` (`{rooms, exits, joined, left}`) and the history's `step` |
+//! | `POST /api/map/dig` | a [`Dig`](daydream_nmr::map::Dig) (`count` digs a line of new rooms; `brush` a seed room they copy, `blank` blank ones) and `dry_run`; as `modify` |
+//! | `POST /api/map/stamp` | a [`Stamp`](daydream_nmr::map::Stamp) (`blank`: blank new rooms) and `dry_run`; as `modify`, with `stamp` (`{rooms, exits, joined, left}`) and the history's `step` |
 //! | `POST /api/map/set` | a [`Bulk`](daydream_nmr::map::Bulk) (`{map, rooms, values: [[column, value]], what}`) and `dry_run`; as `modify` |
 //! | `POST /api/tools/renumber` | a [`Renumber`](daydream_nmr::renumber::Renumber), `dry_run` and `label?`; `{dry_run, tables: [as modify, per table], step}` |
 //! | `POST /api/tools/monster-indexes` | `{changes: [`[`IndexChange`](daydream_nmr::presets::IndexChange)`], dry_run, label?}`: the monsters, then the rooms that spawn them; as `renumber` |

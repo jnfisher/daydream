@@ -45,7 +45,7 @@
   /** A finger, not a mouse: tap to aim, tap again to put it down, and no keys to show. */
   const touch = $derived(st.host.coarse);
   /** The room new rooms copy, for a person. */
-  const brush = $derived(st.brush === null ? 'the room picked' : st.host.called(st.brush));
+  const brush = $derived(st.brush === null ? 'the room picked' : st.brush === 'blank' ? 'nothing: they are blank' : st.host.called(st.brush));
 
   /**
    * A shape as a little drawing, 40 by 28: its cells, its first (its way in) filled, and lines for
@@ -178,7 +178,7 @@
           <span>Replace the exits in its way</span>{#if !touch}<span class="kbd">Alt</span>{/if}
         </label>
       </div>
-      <p class="brush">New rooms copy <b>{brush}</b>, without its exits, items, coins and NPC.</p>
+      <p class="brush">{#if st.brush === 'blank'}New rooms are <b>blank</b>, named “New room”.{:else}New rooms copy <b>{brush}</b>, without its exits, items, coins and NPC.{/if} {#if st.host.seed !== null}(Build mode’s “New rooms” choice.){/if}</p>
       <ul class="keys faint">
         <li><span class="sw fresh"></span>new room or exit</li>
         <li><span class="sw join"></span>a room it joins</li>

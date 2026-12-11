@@ -7,6 +7,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import FreeIndexes from '../library/FreeIndexes.svelte';
   import { saveFile } from '../desktop';
   import Download from '@lucide/svelte/icons/download';
   import MapIcon from '@lucide/svelte/icons/map';
@@ -45,6 +46,12 @@
   let areas = $state<ControlRoom[]>([]);
   let npcs = $state<NpcRoom[]>([]);
   let groups = $state<GroupIndex[]>([]);
+  /** Each group's indexes that monsters have, for its free ones. */
+  const usedIn = $derived.by(() => {
+    const m = new Map<number, number[]>();
+    for (const g of groups) if (g.monsters.length) m.set(g.group, [...(m.get(g.group) ?? []), g.index]);
+    return m;
+  });
 
   const itemNumber = $derived(/^\s*\d+\s*$/.test(item) ? Number(item) : 0);
 
@@ -233,7 +240,13 @@
           </li>
         {/each}
       {:else}
-        {#each foundGroups.slice(0, shown) as g (`${g.group}/${g.index}`)}
+        {#each foundGroups.slice(0, shown) as g, k (`${g.group}/${g.index}`)}
+          {#if k === 0 || foundGroups[k - 1]!.group !== g.group}
+            <li class="row-item group-head">
+              <b>{groupName(g.group)} <span class="tnum faint">Mon Type {g.group}</span></b>
+              <FreeIndexes used={usedIn.get(g.group) ?? []} group={groupName(g.group)} />
+            </li>
+          {/if}
           <li class="row-item">
             <div class="lead">
               <b class="gi">{groupName(g.group)} <span class="tnum">{g.group}/{g.index}</span></b>
@@ -257,6 +270,7 @@
 </div>
 
 <style>
+  .group-head { display: grid; gap: 6px; padding: 9px 10px; margin-top: 4px; background: var(--surface-2); border-radius: 10px; }
   .lists { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .lbl { font: 800 12.5px var(--font-ui); color: var(--ink-2); min-width: 5em; }

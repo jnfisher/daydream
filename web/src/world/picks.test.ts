@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { layOut, type Spot } from './layout.ts';
 import type { MapRoom } from './model.ts';
 import { lightWord } from './light.ts';
-import { after, changing, clickHow, DESC_COLUMNS, DESC_LINE_MAX, descLines, drawnNear, holds, howOf, inside, LOOK, lookOf, mapValue, PAINT_COLOUR, PAINT_FIELDS, PICK_FIELDS, PICK_TOOLS, regionOf, shapeOf, shared, sharedOf, stampName, valuesOf, wayIn, wireValues, withValues } from './picks.ts';
+import { after, changing, clickHow, DESC_COLUMNS, DESC_LINE_MAX, descLines, drawnNear, everyOther, holds, howOf, inside, LOOK, lookOf, mapValue, PAINT_COLOUR, PAINT_FIELDS, PICK_FIELDS, PICK_TOOLS, regionOf, shapeOf, shared, sharedOf, stampName, valuesOf, wayIn, wireValues, withValues } from './picks.ts';
 import { placed, stamped } from './stamps.ts';
 
 const [N, S, E, W, U, D] = [0, 1, 2, 3, 8, 9];
@@ -226,4 +226,33 @@ test('a stamp of the rooms picked is named after most of them', () => {
   assert.equal(stampName([room(1, 'Road'), room(2, 'Gate'), room(3, ' Road '), room(4, '')], 1), 'Road');
   assert.equal(stampName([room(1, ''), room(2, '  ')], 3), 'Rooms of map 3');
   assert.equal(stampName([room(1, 'A very long name for a room that goes on and on')], 1), 'A very long name for a room that goes on');
+});
+
+test('every other room along the exits, from the way in, for lairs', () => {
+  // a corridor 1-2-3-4-5 west to east, and room 9 picked too but joined to none of them
+  const rooms = [
+    room(1, 'Gate', [E, 2], [W, 50]),
+    room(2, 'Path', [W, 1], [E, 3]),
+    room(3, 'Path', [W, 2], [E, 4]),
+    room(4, 'Path', [W, 3], [E, 5]),
+    room(5, 'Path', [W, 4], [S, 6, 8]),
+    room(9, 'Glade'),
+  ];
+  const by = new Map(rooms.map((r) => [r.room, r]));
+  // from the gate (the way in): 2 and 4, the gate itself left out
+  assert.deepEqual(everyOther(by, [1, 2, 3, 4, 5], 1), [2, 4]);
+  // from the far end or the middle: the same two rooms
+  assert.deepEqual(everyOther(by, [1, 2, 3, 4, 5], 5), [2, 4]);
+  assert.deepEqual(everyOther(by, [1, 2, 3, 4, 5], 3), [2, 4]);
+  assert.deepEqual(everyOther(by, [2, 3, 4, 5], 2), [3, 5]);
+  // no start: each run from its lowest room; a room alone is a run of one, and keeps nothing
+  assert.deepEqual(everyOther(by, [1, 2, 3, 9]), [2]);
+  // only rooms picked count: an exit to a room not picked (or onto another map) is no step
+  assert.deepEqual(everyOther(by, [1, 3]), []);
+  // a square 10-11 / 12-13: a checkerboard
+  const sq = [room(10, 'A', [E, 11], [S, 12]), room(11, 'B', [W, 10], [S, 13]), room(12, 'C', [N, 10], [E, 13]), room(13, 'D', [N, 11], [W, 12])];
+  assert.deepEqual(everyOther(new Map(sq.map((r) => [r.room, r])), [10, 11, 12, 13], 10), [11, 12]);
+  // a loop of three (a diagonal way): 21 and 22 are both a step from 20, but next door to each other
+  const tri = [room(20, 'A', [E, 21], [S, 22]), room(21, 'B', [W, 20], [7, 22]), room(22, 'C', [N, 20], [4, 21])];
+  assert.deepEqual(everyOther(new Map(tri.map((r) => [r.room, r])), [20, 21, 22], 20), [21]);
 });

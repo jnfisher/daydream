@@ -396,6 +396,13 @@ pub struct Dig {
     /// out, at most [`MAX_LINE`]): `to_room`, then the next numbers `to_map` does not use.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub count: u32,
+    /// The room on `to_map` new rooms copy, instead of the room they are dug from (a builder's
+    /// seed room: the first room of a new area, set up as the rest should be).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<i64>,
+    /// New rooms are blank ([`fresh_room`]) instead of copies.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub blank: bool,
 }
 
 /// The most rooms one dig makes in a line.
@@ -486,6 +493,37 @@ fn blank_copy(
     for c in clear {
         out[c] = crate::modify::cell(&out[c], 0.0);
     }
+    Ok(out)
+}
+
+/// The name a blank room is given, to be named.
+pub const BLANK_NAME: &str = "New room";
+
+/// A blank room: no name but [`BLANK_NAME`], no description, exits, items, coins, monsters,
+/// shop, control room or anything else; only its map and room number (set by the caller) and
+/// the shape of `like`, a row of the table.
+fn fresh_room(
+    rows: &Rows,
+    like: &[crate::schema::Value],
+) -> Result<Vec<crate::schema::Value>, ReportError> {
+    use crate::schema::Value;
+    let (mapn, roomn, name) = (
+        rows.at("Map Number")?,
+        rows.at("Room Number")?,
+        rows.at("Name")?,
+    );
+    let mut out = like.to_vec();
+    for (i, v) in out.iter_mut().enumerate() {
+        if i == mapn || i == roomn {
+            continue;
+        }
+        *v = match &*v {
+            Value::Text(_) => Value::Text(String::new()),
+            Value::Null => Value::Null,
+            other => crate::modify::cell(other, 0.0),
+        };
+    }
+    out[name] = Value::Text(BLANK_NAME.into());
     Ok(out)
 }
 
@@ -597,7 +635,19 @@ pub fn dig(realm: &Realm, layout: LayoutSet, d: &Dig) -> Result<crate::modify::P
         None => {
             // a new room is the room it is dug from without its exits, items, coins and
             // permanent NPC; each room of a line is the same
-            let like_current = blank_copy(&rows, current)?;
+            let like_current = if d.blank {
+                fresh_room(&rows, current)?
+            } else if let Some(b) = d.brush {
+                let i = find(d.to_map, b).ok_or_else(|| {
+                    bad(format!(
+                        "room {}/{b} is not in the realm: new rooms copy it",
+                        d.to_map
+                    ))
+                })?;
+                blank_copy(&rows, &rows.0.rows[i])?
+            } else {
+                blank_copy(&rows, current)?
+            };
             // the numbers the map already uses, for the line's rooms after the first
             let used: std::collections::HashSet<i64> = rows
                 .0
@@ -702,6 +752,9 @@ pub struct Stamp {
     /// not "Stamp".
     #[serde(default, skip_serializing_if = "is_false")]
     pub dug: bool,
+    /// New rooms are blank ([`fresh_room`]) instead of copies of `brush`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub blank: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -820,13 +873,22 @@ pub fn stamp(
     // they are until a link changes them
     let mut work: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
     if !s.rooms.is_empty() {
-        let brush = on_map.get(&s.brush).ok_or_else(|| {
-            bad(format!(
-                "room {}/{} is not on the map: new rooms copy a room of it",
-                s.map, s.brush
-            ))
-        })?;
-        let blank = blank_copy(&rows, &rows.0.rows[*brush])?;
+        let blank = if s.blank {
+            let like = rows
+                .0
+                .rows
+                .first()
+                .ok_or_else(|| bad("the realm has no rooms to shape a new one by".into()))?;
+            fresh_room(&rows, like)?
+        } else {
+            let brush = on_map.get(&s.brush).ok_or_else(|| {
+                bad(format!(
+                    "room {}/{} is not on the map: new rooms copy a room of it",
+                    s.map, s.brush
+                ))
+            })?;
+            blank_copy(&rows, &rows.0.rows[*brush])?
+        };
         for &r in &s.rooms {
             let mut row = blank.clone();
             row[mapn] = crate::modify::cell(&row[mapn], s.map as f64);

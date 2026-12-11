@@ -10,9 +10,9 @@ Daydream does something NMR also did, the guide says so.
 | [Experience and gold](experience-and-gold.md) | Make the whole game easier or harder with one dial |
 | [Make a new item](new-item.md) | Copy an item, make it your own, limit it, and sell it in a shop |
 | [Change classes and races](classes-and-races.md) | Adjust a class or race and try it in a fight |
-
-Coming next: building a new area from the map, adding a monster and making it spawn, and
-how groups and indexes decide which monsters appear where.
+| [Build a new area](build-area.md) | Start from a blank room, dig and stamp an area, and put lairs in every other room |
+| [Add a monster](add-monster.md) | Copy a monster, give it a free index, and see where it will appear |
+| [Groups and indexes](groups-and-indexes.md) | How rooms decide which monsters appear |
 
 > [!TIP]
 > Nothing you do in Daydream reaches your game until you **publish**, and every change can be

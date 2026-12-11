@@ -2,6 +2,7 @@
 // stamps, the Select tool): its scene, the map shown, and its ways of showing an edit at once
 // and saving it in turn. Types only, so it costs the World nothing.
 
+import type { Seed } from './build';
 import type { Spot } from './layout';
 import type { ColourBy } from './look';
 import type { MapRoom, PinCell } from './model';
@@ -15,6 +16,8 @@ export interface Host {
   readonly count: number;
   /** The room selected: its card is open, and Build mode works from it. */
   readonly selected: MapRoom | null;
+  /** What this map's new rooms are made like (Build mode's "New rooms"): null copies the room they are dug from or land on. */
+  readonly seed: Seed;
   /** How much of the map's right side the room card covers, in pixels. */
   readonly card: number;
   /** Whether the map is drawn in levels. */
