@@ -18,6 +18,7 @@ import {
   changing,
   clickHow,
   DESC_COLUMNS,
+  everyOther,
   holds,
   howOf,
   inside,
@@ -30,6 +31,7 @@ import {
   PICK_TOOLS,
   regionOf,
   shapeOf,
+  wayIn,
   STAMP_ROOMS_MAX,
   valuesOf,
   wireValues,
@@ -234,6 +236,21 @@ export class Selector implements MapTool {
 
   clear(): void {
     this.setPicked(new Set());
+  }
+
+  /** Keeps every other room picked, along their exits from the way in (left out): to set lairs in every other room. */
+  everyOther(): void {
+    const sc = this.scene;
+    const start = sc.layout ? wayIn(sc.by, sc.layout.at, this.picked) : undefined;
+    const kept = everyOther(sc.by, this.picked, start);
+    if (!kept.length) {
+      sfx('nope');
+      this.host.say('No room picked is a step from another: pick rooms joined by their exits.');
+      return;
+    }
+    const was = this.picked.size;
+    this.setPicked(new Set(kept));
+    this.host.say(`Every other room: ${kept.length.toLocaleString()} of the ${was.toLocaleString()} picked${start !== undefined ? `, from ${this.host.called(start)}` : ''}. Set a field on them now (Room type: Lair).`);
   }
 
   /** The rooms picked, in view. */

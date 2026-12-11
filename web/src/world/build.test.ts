@@ -1,7 +1,7 @@
 // Build mode's moves and the changes they make to the map's rooms (build.ts), with `npm test`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alongWay, dug, freeNumbers, joined, lineTo, moveFrom, reachCount, reached, reachJoin, reachLine, reachLinks, renamed } from './build.ts';
+import { alongWay, BLANK_NAME, dug, freeNumbers, joined, lineTo, moveFrom, reachCount, reached, reachJoin, reachLine, reachLinks, renamed, seedAsks, seedRoom } from './build.ts';
 import { layOut } from './layout.ts';
 import type { MapRoom } from './model.ts';
 
@@ -257,4 +257,32 @@ test('a cell is in a line from a room across, down or corner to corner, and a dr
   assert.equal(alongWay(E, 3, 1), 3);
   assert.equal(alongWay(NE, 2, -3), 3);
   assert.equal(alongWay(E, -2, 0), -2);
+});
+
+test('a seed room: new rooms copy it, or are blank, instead of the room they are dug from', () => {
+  const { rooms, by } = map();
+  const gate = by.get(1)!;
+  // no seed: the room dug from, as NMR's digger does
+  assert.equal(seedRoom(null, by, gate).name, 'Gate');
+  assert.deepEqual(seedAsks(null, by), {});
+  // a seed room of the map: copied, and sent as the brush
+  assert.equal(seedRoom(6, by, gate).name, 'Tower');
+  assert.deepEqual(seedAsks(6, by), { brush: 6 });
+  // a seed room the map no longer has (an undo took it): back to the room dug from
+  assert.equal(seedRoom(99, by, gate).name, 'Gate');
+  assert.deepEqual(seedAsks(99, by), {});
+  // blank: nothing copied
+  const blank = seedRoom('blank', by, gate);
+  assert.equal(blank.name, BLANK_NAME);
+  assert.equal(blank.mon_type, 0);
+  assert.deepEqual(seedAsks('blank', by), { blank: true });
+
+  // a dig copies the seed, joined to the room it is dug from
+  const after = dug(rooms, 1, E, [7, 8], by.get(6));
+  const seven = after.find((r) => r.room === 7)!;
+  assert.equal(seven.name, 'Tower');
+  assert.equal(seven.npc, 0, 'without its permanent NPC');
+  assert.deepEqual(seven.exits.map((e) => [e.dir, e.to]), [[E, 8], [W, 1]]);
+  assert.equal(after.find((r) => r.room === 8)!.name, 'Tower');
+  assert.equal(dug(rooms, 1, E, [7]).find((r) => r.room === 7)!.name, 'Gate', 'no seed: a copy of the gate');
 });

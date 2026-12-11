@@ -244,3 +244,22 @@ test("a room's card says which rooms read the same, and changes the description 
   await app.undoKey();
   await expect.poll(() => desc([1, 2, 3])).toEqual(['A dusty road.|Carts pass.', 'A dusty road.|Carts pass.', 'A dusty road.|Carts pass.']);
 });
+
+test('"Every other room" keeps every other room picked along the exits, to make them lairs', async ({ page, api }) => {
+  // a corridor 1-2-3-4-5 west to east
+  const world = new WorldMap(page);
+  const maps = new MapApi(api);
+  await seedGrid(maps, M, 5, 1);
+  await world.open(M);
+  const bar = new PickBar(page, world);
+  await bar.open();
+  await world.keys('ControlOrMeta+a');
+  await bar.expectPicked(5);
+  await bar.root.getByRole('button', { name: 'Every other room' }).click();
+  await bar.expectPicked(2);
+  await bar.set('Room type', async (form) => {
+    await form.locator('select').selectOption('3');
+  });
+  await world.saved('Set room type on 2 rooms');
+  expect(await field(api, 'Type', [1, 2, 3, 4, 5])).toEqual([0, 3, 0, 3, 0]);
+});

@@ -212,6 +212,10 @@ export interface Dig {
   existing?: boolean;
   /** A line of new rooms, each from the one before: `to_room` and the next numbers the map does not use. */
   count?: number;
+  /** New rooms copy this room of `to_map` (a seed room), not the room they are dug from. */
+  brush?: number;
+  /** New rooms are blank: named "New room", with nothing else. */
+  blank?: boolean;
 }
 
 export const DIRS = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'U', 'D'];

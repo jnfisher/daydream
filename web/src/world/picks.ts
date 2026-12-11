@@ -231,6 +231,45 @@ export function wayIn(by: ReadonlyMap<number, MapRoom>, at: ReadonlyMap<number, 
   return mine.find((n) => by.get(n)!.exits.some((e) => walked(e.kind) && !picked.has(e.to))) ?? mine[0];
 }
 
+/**
+ * Every other room of those picked, along their exits: the rooms an odd number of steps from
+ * where each joined run of them starts (`start`, the way in, for the run it is in; else its
+ * lowest-numbered room). For a lair in every other room, the way in left out of it.
+ */
+export function everyOther(by: ReadonlyMap<number, MapRoom>, rooms: Iterable<number>, start?: number): number[] {
+  const picked = new Set([...rooms].filter((n) => by.has(n)));
+  const order = [...picked].sort((a, b) => a - b);
+  if (start !== undefined && picked.has(start)) order.unshift(start);
+  const steps = new Map<number, number>();
+  for (const s of order) {
+    if (steps.has(s)) continue;
+    steps.set(s, 0);
+    const queue = [s];
+    for (let i = 0; i < queue.length; i++) {
+      const n = queue[i]!;
+      for (const e of by.get(n)!.exits) {
+        if (!walked(e.kind) || !picked.has(e.to) || steps.has(e.to)) continue;
+        steps.set(e.to, steps.get(n)! + 1);
+        queue.push(e.to);
+      }
+    }
+  }
+  // odd steps from the way in, nearest first; a room next to one already kept (a loop of three,
+  // as diagonal ways make) is left out, so no two kept rooms are ever next door
+  const near = new Map<number, Set<number>>([...picked].map((n) => [n, new Set<number>()]));
+  for (const n of picked) {
+    for (const e of by.get(n)!.exits) {
+      if (!walked(e.kind) || !picked.has(e.to) || e.to === n) continue;
+      near.get(n)!.add(e.to);
+      near.get(e.to)!.add(n);
+    }
+  }
+  const odd = [...steps].filter(([, d]) => d % 2 === 1).sort(([a, da], [b, db]) => da - db || a - b);
+  const kept = new Set<number>();
+  for (const [n] of odd) if (![...near.get(n)!].some((m) => kept.has(m))) kept.add(n);
+  return [...kept].sort((a, b) => a - b);
+}
+
 /** How far apart two cells of a stamp may be drawn and stay where they are to each other. */
 const NEAR = 8;
 

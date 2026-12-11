@@ -76,9 +76,40 @@ function withExit(exits: readonly MapExit[], e: MapExit): MapExit[] {
   return [...exits.filter((x) => x.dir !== e.dir), e].sort((a, b) => a.dir - b.dir);
 }
 
-/** The map's rooms once `made` are dug from `from` going `dir`, a line, each joined both ways to the one before. */
-export function dug(rooms: readonly MapRoom[], from: number, dir: number, made: readonly number[]): MapRoom[] {
-  const src = rooms.find((r) => r.room === from);
+/** The name the server gives a blank room (daydream_nmr::map::BLANK_NAME). */
+export const BLANK_NAME = 'New room';
+
+/** A blank room, as the server makes one: a name to change and nothing else. */
+export function blankRoom(room: number): MapRoom {
+  return {
+    room, name: BLANK_NAME, exits: [], shop: 0, spell: 0, command: 0, npc: 0, control: 0, death: 0, exit_room: 0,
+    room_type: 0, mon_type: 0, min_index: 0, max_index: 0, max_regen: 0, light: 0,
+  };
+}
+
+/**
+ * What new rooms are made like (Build mode's "New rooms" choice, per map): a copy of the room
+ * they are dug from (null, as NMR's digger does), of a seed room set up as the area should be,
+ * or blank.
+ */
+export type Seed = null | 'blank' | number;
+
+/** The room new rooms copy for a seed, or a blank one; `dugFrom` when there is no seed (or the seed room has gone). */
+export function seedRoom(seed: Seed, by: ReadonlyMap<number, MapRoom>, dugFrom: MapRoom): MapRoom {
+  if (seed === 'blank') return blankRoom(0);
+  return (seed !== null && by.get(seed)) || dugFrom;
+}
+
+/** What a dig or a stamp sends the server for a seed: `blank`, or the room to copy as `brush`. */
+export function seedAsks(seed: Seed, by: ReadonlyMap<number, MapRoom>): { blank?: true; brush?: number } {
+  if (seed === 'blank') return { blank: true };
+  return seed !== null && by.has(seed) ? { brush: seed } : {};
+}
+
+/** The map's rooms once `made` are dug from `from` going `dir`, a line, each joined both ways to the one before; new rooms copy `like` (else `from`). */
+export function dug(rooms: readonly MapRoom[], from: number, dir: number, made: readonly number[], like?: MapRoom): MapRoom[] {
+  const at = rooms.find((r) => r.room === from);
+  const src = at && (like ?? at);
   if (!src || !made.length) return [...rooms];
   const back = OPPOSITE[dir]!;
   const out = rooms.map((r) => (r.room === from ? { ...r, exits: withExit(r.exits, exitTo(dir, made[0]!)) } : r));

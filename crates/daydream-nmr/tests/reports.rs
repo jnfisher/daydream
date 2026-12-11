@@ -637,7 +637,8 @@ fn the_map_editor_digs_new_rooms_and_joins_old_ones() {
             })
             .unwrap();
         match &row[c] {
-            Value::Text(s) => s.len() as i64,
+            // a name's length, without the padding its fixed-width field keeps
+            Value::Text(s) => s.trim_end_matches(['\0', ' ']).len() as i64,
             v => daydream_nmr::schema::number(v).unwrap() as i64,
         }
     };
@@ -650,6 +651,8 @@ fn the_map_editor_digs_new_rooms_and_joins_old_ones() {
         existing,
         replace_back,
         count: 1,
+        brush: None,
+        blank: false,
     };
 
     // east from the hall: a new room 3, a copy of the hall without its gold and items
@@ -697,6 +700,8 @@ fn the_map_editor_digs_new_rooms_and_joins_old_ones() {
         existing: true,
         replace_back: false,
         count: 1,
+        brush: None,
+        blank: false,
     };
     let plan = dig(&realm, Dos, &moved).unwrap();
     assert_eq!(plan.notes.len(), 1, "{plan:?}");
@@ -719,6 +724,8 @@ fn the_map_editor_digs_new_rooms_and_joins_old_ones() {
         existing: false,
         replace_back: false,
         count: 3,
+        brush: None,
+        blank: false,
     };
     assert_eq!(line.label(), "Dig 3 rooms southeast of 1/3");
     let plan = dig(&realm, Dos, &line).unwrap();
@@ -796,6 +803,45 @@ fn the_map_editor_digs_new_rooms_and_joins_old_ones() {
         ..east
     };
     assert_eq!(one.label(), "Dig room 1/11 north of 1/10");
+
+    // a seed room: new rooms copy it, not the room they are dug from (the shed, room 8, has
+    // no light), and a blank room has nothing but its name
+    let seeded = Dig {
+        brush: Some(8),
+        ..one.clone()
+    };
+    apply(&realm, &dig(&realm, Dos, &seeded).unwrap(), Dos).unwrap();
+    assert_eq!(get(1, 11, "Name"), "Shed".len() as i64);
+    assert_eq!(get(1, 11, "Light"), 0, "a copy of the shed, not of room 10");
+    assert_eq!(
+        get(1, 11, "Exit 1"),
+        10,
+        "and joined to the room it is dug from"
+    );
+    let missing = Dig {
+        room: 11,
+        to_room: 12,
+        brush: Some(99),
+        ..one.clone()
+    };
+    assert!(
+        dig(&realm, Dos, &missing).is_err(),
+        "a seed room the map lacks is refused"
+    );
+    let blank = Dig {
+        room: 3,
+        dir: 0,
+        to_room: 12,
+        blank: true,
+        ..one
+    };
+    apply(&realm, &dig(&realm, Dos, &blank).unwrap(), Dos).unwrap();
+    assert_eq!(
+        get(1, 12, "Name"),
+        daydream_nmr::map::BLANK_NAME.len() as i64
+    );
+    assert_eq!(get(1, 12, "Light"), 0, "blank: not a copy of room 3");
+    assert_eq!(get(1, 12, "Exit 1"), 3);
 }
 
 #[test]
@@ -881,8 +927,40 @@ fn a_stamp_puts_down_rooms_and_joins_them_only_through_free_slots() {
         overwrite: false,
         what: "a corridor".into(),
         dug: false,
+        blank: false,
     };
     assert_eq!(s.label(), "Stamp a corridor: 2 rooms on map 1");
+    // blank new rooms need no room to copy (brush 0 is no room)
+    let blank = Stamp {
+        brush: 0,
+        blank: true,
+        links: vec![],
+        ..s.clone()
+    };
+    let (plan, _) = daydream_nmr::map::stamp(&realm, Dos, &blank).unwrap();
+    let named: Vec<_> = plan
+        .changes
+        .iter()
+        .filter(|c| c.column == "(new room)")
+        .map(|c| c.after.clone())
+        .collect();
+    assert_eq!(
+        named,
+        vec![Value::Text(daydream_nmr::map::BLANK_NAME.into()); 2],
+        "{plan:?}"
+    );
+    assert!(
+        daydream_nmr::map::stamp(
+            &realm,
+            Dos,
+            &Stamp {
+                brush: 0,
+                ..s.clone()
+            }
+        )
+        .is_err(),
+        "not blank, brush 0: refused"
+    );
     // dragged out of a room on the map, it is a dig
     let dug = Stamp {
         dug: true,

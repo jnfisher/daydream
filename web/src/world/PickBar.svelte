@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import Brush from '@lucide/svelte/icons/brush';
+  import Grid2x2Check from '@lucide/svelte/icons/grid-2x2-check';
   import CheckCheck from '@lucide/svelte/icons/check-check';
   import Flag from '@lucide/svelte/icons/flag';
   import Focus from '@lucide/svelte/icons/focus';
@@ -307,6 +308,11 @@
         <button type="button" class="btn sm ghost" onclick={() => sel.clear()} title="Let go of them{touch ? '' : ' (Esc)'}"><X size={14} />Clear</button>
       {/if}
     </div>
+    {#if rooms.length > 1}
+      <div class="count">
+        <button type="button" class="btn sm ghost" onclick={() => sel.everyOther()} title="Keep every other room picked, along their exits from the way in: then set them as lairs"><Grid2x2Check size={14} />Every other room</button>
+      </div>
+    {/if}
     {#if rooms.length}
       <div class="sets">
         <div class="eyebrow">Set on {many}</div>

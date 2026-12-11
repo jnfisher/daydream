@@ -60,7 +60,8 @@
   import { read, sfx, write } from '../shell/prefs.svelte';
   import { app, closeInspector, dropLocalStep, inspect, localStep, realmChanged, undo, type LocalStep } from '../shell/state.svelte';
   import { dismiss, messageOf, toast, toasts } from '../shell/toasts.svelte';
-  import { dug, joined, moveFrom, reachCount, reached, reachLinks, renamed, type Reach } from './build';
+  import { dug, joined, moveFrom, reachCount, reached, reachLinks, renamed, seedAsks, seedRoom, type Reach, type Seed } from './build';
+  import SeedBar from './SeedBar.svelte';
   import { COLOUR_BY, palette, styleFrom, type ColourBy, type MapStyle } from './look';
   import { SPRAY, wiresOf, type End, type Wire, type WireKind, type WiresFor } from './wires';
   import type { Host } from './host';
@@ -126,6 +127,16 @@
   let themePal = $state(palette());
   // Build mode
   let building = $state(false);
+  /** Build mode's "New rooms" choice, per map: a seed room new rooms copy, blank, or (none) the room they are dug from. */
+  let seeds = $state(new Map<number, Seed>());
+  const seed: Seed = $derived(seeds.get(map) ?? null);
+  function setSeed(s: Seed) {
+    const next = new Map(seeds);
+    if (s === null) next.delete(map);
+    else next.set(map, s);
+    seeds = next;
+    live = s === null ? 'New rooms copy the room they are dug from.' : s === 'blank' ? 'New rooms are blank.' : `New rooms copy ${called(s)}.`;
+  }
   /** Digits typed before a direction key: how many times to go. */
   let countText = $state('');
   /** The last move, for "." to make again. */
@@ -613,9 +624,11 @@
       rooms.length > 1
         ? `Dug ${rooms.length} rooms ${way} of ${named(from)}, ${map}/${rooms[0]} to ${map}/${rooms.at(-1)}`
         : `Dug room ${map}/${rooms[0]} ${way} of ${named(from)}`;
-    patch(dug(scene.rooms, from, dir, rooms));
+    const src = scene.by.get(from);
+    patch(dug(scene.rooms, from, dir, rooms, src && seedRoom(seed, scene.by, src)));
     const m = map;
-    send(() => api.dig({ map: m, room: from, dir, to_map: m, to_room: rooms[0]!, count: rooms.length }), what);
+    const asks = seedAsks(seed, scene.by);
+    send(() => api.dig({ map: m, room: from, dir, to_map: m, to_room: rooms[0]!, count: rooms.length, ...asks }), what);
     unpinNew(m, rooms);
   }
 
@@ -674,8 +687,9 @@
     const what = c.made.length
       ? `Dug ${c.made.length === 1 ? `room ${m}/${c.made[0]}` : `${c.made.length} rooms`} ${way} of ${named(r.from)}${c.made.length > 1 ? `, ${m}/${c.made[0]} to ${m}/${c.made.at(-1)}` : ''}${c.joined.length ? `, joining ${list}` : ''}`
       : `Joined ${called(r.from)} ${way} to ${list}`;
-    patch(reached(scene.rooms, r, from));
-    const req = { map: m, brush: r.from, rooms: c.made, links: reachLinks(r), overwrite: false, what: `a corridor ${way} of ${m}/${r.from}`, dug: true };
+    patch(reached(scene.rooms, r, seedRoom(seed, scene.by, from)));
+    const asks = seedAsks(seed, scene.by);
+    const req = { map: m, brush: asks.brush ?? r.from, rooms: c.made, links: reachLinks(r), overwrite: false, what: `a corridor ${way} of ${m}/${r.from}`, dug: true, ...(asks.blank ? { blank: true } : {}) };
     send(() => api.stamp(req), what);
     unpinNew(m, c.made);
     sfx('pop');
@@ -1014,6 +1028,9 @@
     },
     get selected() {
       return selected;
+    },
+    get seed() {
+      return seed;
     },
     get card() {
       return card;
@@ -1720,6 +1737,7 @@
     >
       <Footprints size={15} /><span>Walk</span>
     </button>
+    {#if building || stamping}<SeedBar {seed} {selected} {called} onseed={setSeed} />{/if}
     {#if pending}<span class="pill lilac">Saving…</span>{:else if loading}<span class="pill lilac">Reading map…</span>{/if}
   </div>
 
