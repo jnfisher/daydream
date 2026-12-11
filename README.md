@@ -75,6 +75,10 @@ tools, down to the Universal Modifier) and wraps them in something that's genuin
 
 Close the window to stop Daydream. Opening it again while it runs brings its window back.
 
+**Updates come to you.** When a new version is out, Daydream asks when it starts: click
+**Update now** and it downloads, installs and restarts on its own (your worlds and changes are
+kept). Or install a new download over the old one at any time.
+
 <details>
 <summary>😬 <b>My computer is suspicious of it</b></summary>
 

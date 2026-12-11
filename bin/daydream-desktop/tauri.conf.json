@@ -11,7 +11,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "app", "appimage", "deb"],
+    "targets": [
+      "nsis",
+      "dmg",
+      "app",
+      "appimage",
+      "deb"
+    ],
     "category": "DeveloperTool",
     "shortDescription": "A friendly editor for MajorMUD 1.11p worlds",
     "longDescription": "Daydream is a modern, friendly editor for MajorMUD 1.11p worlds: every room, monster, item and quest, with undo and safe publishing.",
@@ -30,6 +36,19 @@
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFERjFFNDZBOThFNUQ4NjkKUldScDJPV1lhdVR4SFZ0YU45SGZ6KzVGdWlEM3FCQkRCSkxKdmFJQ01WTXRLTUJKaFVNMkVMSlMK",
+      "endpoints": [
+        "https://github.com/jnfisher/daydream/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }
