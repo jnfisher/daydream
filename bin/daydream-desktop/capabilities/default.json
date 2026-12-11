@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "None: the editor's page talks to the server inside the app over HTTP, never to Tauri, so it is given no Tauri commands.",
+  "windows": [],
+  "permissions": []
+}

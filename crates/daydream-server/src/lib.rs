@@ -48,6 +48,7 @@ pub mod changes;
 pub mod checks;
 mod chunks;
 pub mod control;
+pub mod desktop;
 pub mod games;
 pub mod history;
 pub mod mcp;
@@ -83,6 +84,8 @@ pub struct AppState {
     found: Mutex<Option<Vec<games::Found>>>,
     /// The publish under way, or the last one ([`publish`]).
     publish: publish::Jobs,
+    /// The desktop app's dialogs, when the server runs inside it ([`desktop`]).
+    desktop: Option<desktop::Desktop>,
 }
 
 /// The game open and its realm.
@@ -266,6 +269,8 @@ pub struct Options {
     pub silvermere: Option<String>,
     /// How games are found and opened from the browser ([`games`]).
     pub games: games::Config,
+    /// The desktop app's native dialogs, when the server runs inside it ([`desktop`]).
+    pub desktop: Option<desktop::Desktop>,
 }
 
 /// The router for the realm in `realm_dir`, answering this machine only.
@@ -292,6 +297,7 @@ pub fn router_with(realm_dir: Option<&Path>, options: Options) -> Router {
         games: options.games,
         found: Mutex::new(None),
         publish: publish::Jobs::default(),
+        desktop: options.desktop,
     });
     if let Some(dir) = realm_dir {
         let game = games::Game::of_realm(dir);
@@ -308,6 +314,11 @@ pub fn router_with(realm_dir: Option<&Path>, options: Options) -> Router {
         .route("/fonts/{name}", get(font))
         .route("/notices.txt", get(notices))
         .route("/api/health", get(health))
+        .route("/api/desktop/pick-folder", post(desktop::pick_folder))
+        .route(
+            "/api/desktop/save",
+            post(desktop::save).layer(DefaultBodyLimit::max(desktop::MAX_SAVE)),
+        )
         .route("/mcp", post(mcp::post).get(mcp::get))
         .route("/api/tables", get(tables::tables))
         .route("/api/tables/{table}/rows", get(tables::rows))
@@ -480,8 +491,12 @@ async fn notices() -> impl IntoResponse {
     )
 }
 
-async fn health() -> Json<Value> {
-    Json(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }))
+async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(json!({
+        "ok": true,
+        "version": env!("CARGO_PKG_VERSION"),
+        "desktop": s.desktop.is_some(),
+    }))
 }
 
 async fn realm(State(s): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {

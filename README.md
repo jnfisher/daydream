@@ -57,34 +57,50 @@ tools, down to the Universal Modifier) and wraps them in something that's genuin
 
 ## 🌈 Quick start
 
-1. **Download** the file for your computer from the
+1. **Download** the installer for your computer from the
    [latest release](https://github.com/jnfisher/daydream/releases/latest):
 
    | You have | Grab |
    |---|---|
-   | 🪟 Windows | `…-x86_64-pc-windows-msvc.zip` |
-   | 🍎 macOS (Intel or Apple silicon) | `…-universal-apple-darwin.tar.gz` |
-   | 🐧 Linux, or a Raspberry Pi | `…-x86_64-unknown-linux-musl.tar.gz`, or `…-aarch64-unknown-linux-musl.tar.gz` for a Pi |
+   | 🪟 Windows | `Daydream-…-windows-setup.exe` |
+   | 🍎 macOS (Intel or Apple silicon) | `Daydream-…-macos.dmg` |
+   | 🐧 Linux | `Daydream-…-linux-x86_64.AppImage`, or the `.deb` |
 
-2. **Unpack it and double-click `daydream`.** A little window says Daydream is running, and the
-   editor opens in your browser at <http://127.0.0.1:7340/>.
+2. **Install it and open Daydream.** On Windows, run the setup (no administrator needed); on a
+   Mac, open the `.dmg` and drag Daydream into Applications; on Linux, make the AppImage
+   executable and double-click it. Daydream opens in a window of its own.
 3. **Pick your world.** Daydream looks for games where they usually live (`C:\WGSERV`,
    `C:\MBBSEmu`, `C:\Silvermere`, your home folder…) and lists them on the **Worlds** page. Click
-   one and start dreaming. ☁️
+   one and start dreaming. ☁️ Not listed? Click **Browse…** and choose your game's folder.
 
-Keep the little window open while you edit; close it to stop Daydream.
+Close the window to stop Daydream. Opening it again while it runs brings its window back.
 
 <details>
 <summary>😬 <b>My computer is suspicious of it</b></summary>
 
-- **Windows** may say "Windows protected your PC" for a new download: choose **More info**, then
-  **Run anyway**.
-- **macOS** refuses an app from an unidentified developer the first time: Control-click
-  `daydream`, choose **Open**, then **Open** again (or run
-  `xattr -d com.apple.quarantine daydream` once in Terminal).
-- **Port 7340 taken?** Set `DAYDREAM_LISTEN=127.0.0.1:7341` (or any address) before starting it.
+Daydream's installers aren't signed yet, so the first time you open it:
+
+- **Windows** says "Windows protected your PC": choose **More info**, then **Run anyway**.
+- **macOS** says Daydream "can't be opened" or is from an unidentified developer: click **Done**,
+  open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to
+  Daydream, then **Open**. (On older macOS, Control-click Daydream in Applications and choose
+  **Open**.) You only do this once.
 
 Each release has a `SHA256SUMS` file to check your download against.
+</details>
+
+<details>
+<summary>🖥️ <b>On a server, a Raspberry Pi, or from your phone</b></summary>
+
+The plain `daydream` program runs the editor without a window and serves it to your browser.
+Grab the archive for your system from the release (`…-x86_64-pc-windows-msvc.zip`,
+`…-universal-apple-darwin.tar.gz`, `…-x86_64-unknown-linux-musl.tar.gz`, or
+`…-aarch64-unknown-linux-musl.tar.gz` for a Pi), unpack it and run `daydream`: the editor opens
+in your browser at <http://127.0.0.1:7340/>. Keep its window open while you edit; close it to
+stop Daydream. **Port 7340 taken?** Set `DAYDREAM_LISTEN=127.0.0.1:7341` (or any address)
+first. Reaching it from another machine or your phone takes an access token (`daydream
+new-token`; see the [guide](docs/guide.md)). On a Mac, if it is refused the first time, run
+`xattr -d com.apple.quarantine daydream` once in Terminal.
 </details>
 
 > [!TIP]

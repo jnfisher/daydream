@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "bin/daydream",
+    "bin/daydream-desktop",
     "crates/daydream-mcp",
     "crates/daydream-nmr",
     "crates/daydream-server",

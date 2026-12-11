@@ -8,6 +8,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import { inDesktopApp, saveFile } from '../desktop';
   import Plus from '@lucide/svelte/icons/plus';
   import Upload from '@lucide/svelte/icons/upload';
   import X from '@lucide/svelte/icons/x';
@@ -50,14 +51,25 @@
       .catch((e) => (failed = messageOf(e)));
   });
 
-  function save(blob: Blob, name: string) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  /** In the desktop app, the script goes through the save dialog like the export. */
+  async function saveScript(e: MouseEvent) {
+    if (!inDesktopApp()) return;
+    e.preventDefault();
+    try {
+      const res = await fetch('/api/mme/write-mdb.ps1');
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      await saveFile(await res.blob(), 'write-mdb.ps1');
+    } catch (err) {
+      failed = messageOf(err);
+    }
+  }
+
+  async function save(blob: Blob, name: string) {
+    try {
+      await saveFile(blob, name);
+    } catch (e) {
+      failed = messageOf(e);
+    }
   }
 
   /** "Legit" is the export MME's own site hands out: no custom name, update page or rooms of one's own. */
@@ -92,7 +104,7 @@
   async function run(dry: boolean): Promise<Result> {
     if (dry) return api.mmeSummary(options());
     const name = fileName(o, format);
-    save(await api.mmeFile(options(), format), name);
+    await saveFile(await api.mmeFile(options(), format), name);
     return { file: name };
   }
 
@@ -193,7 +205,7 @@
     {#if !info.jet}
       <p class="hint">
         This machine has no Windows Jet engine, which writing a .mdb takes, so the export comes as a plan. On any Windows machine, put it beside
-        <a href="/api/mme/write-mdb.ps1" download="write-mdb.ps1">write-mdb.ps1</a> and run
+        <a href="/api/mme/write-mdb.ps1" download="write-mdb.ps1" onclick={saveScript}>write-mdb.ps1</a> and run
         <code>powershell -ExecutionPolicy Bypass -File write-mdb.ps1 {fileName(o, 'plan')} {fileName(o, 'mdb')}</code> to write the .mdb MME reads.
       </p>
     {/if}

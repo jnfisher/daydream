@@ -8,6 +8,7 @@ How the code is laid out, and how to build and test it. Using Daydream is in the
 | Path | What it is |
 |---|---|
 | `bin/daydream` | The command line: `convert`, `serve`, `dump`, `nmr-export`, `nmr-import` (with NMR's importer options), `mme-export`, `delete`, `merge-users`, `write-dat`, `changes`, `history`, `undo`, `redo`, `update-file`, `silvermere-export`, `silvermere-import`, `silvermere-info`, `mcp`, `new-token` |
+| `bin/daydream-desktop` | The desktop app (Tauri 2): the server inside the app on a free loopback port, its page in a native window, native folder and save dialogs (`crates/daydream-server/src/desktop.rs`); `tauri.conf.json` and `icons/` (`icons/make-icons.sh`) |
 | `crates/daydream-mcp` | The MCP server for AI agents: its tools, the undo journal, stdio |
 | `crates/daydream-nmr` | NMR's `.mdb` format: export a realm to it, import it, read and write the file; one row at a time for the editors (`rows`) |
 | `crates/daydream-silvermere` | silvermere's database: its schema and repositories (copied), the writer lock, and moving a realm's world in and out |
@@ -23,6 +24,24 @@ How the code is laid out, and how to build and test it. Using Daydream is in the
 
 Some of this code comes from silvermere and wbtrv32, and the dictionary from SCOWL;
 [UPSTREAM.md](../UPSTREAM.md) says what and from which version.
+
+## The desktop app
+
+```sh
+cargo run -p daydream-desktop        # a debug build, with its log in the terminal
+```
+
+On Linux it needs WebKitGTK and GTK's development files (Debian and Ubuntu:
+`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev`), as does `cargo clippy
+--workspace`; Windows uses WebView2 (part of Windows 10 and 11) and macOS its own WebKit.
+The installers come from Tauri's bundler, `npx @tauri-apps/cli@2 build` in
+`bin/daydream-desktop`; the release workflow builds them on Windows, macOS and Linux runners.
+They are unsigned for now.
+
+The page in the window is the server's own, so the web UI does not know about Tauri: it
+asks `/api/health` whether it is in the app (`desktop: true`) and then uses
+`/api/desktop/pick-folder` and `/api/desktop/save` (`web/src/desktop.ts`), which the app
+answers with native dialogs.
 
 ## Tests
 
