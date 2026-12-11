@@ -7,6 +7,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import { saveFile } from '../desktop';
   import Download from '@lucide/svelte/icons/download';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Upload from '@lucide/svelte/icons/upload';
@@ -86,11 +87,8 @@
         toast('No map has been laid out by hand or has notes yet, so there is nothing to export.');
         return;
       }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(f, null, 1)], { type: 'application/json' }));
-      a.download = `${fileStem()}-map-layouts.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      const to = await saveFile(new Blob([JSON.stringify(f, null, 1)], { type: 'application/json' }), `${fileStem()}-map-layouts.json`);
+      if (!to) return;
       const maps = Object.keys(f.maps).length;
       toast(`Exported the layouts and notes of ${maps === 1 ? 'one map' : `${maps} maps`} (${rooms.toLocaleString()} rooms${notes ? `, ${notes.toLocaleString()} notes` : ''}).`);
     } catch (e) {

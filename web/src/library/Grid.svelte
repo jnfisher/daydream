@@ -7,6 +7,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import { saveFile } from '../desktop';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Columns from '@lucide/svelte/icons/columns-3-cog';
@@ -208,14 +209,17 @@
         return typeof v === 'string' ? plainText(v) : (v ?? null);
       }),
     ]);
-    const url = URL.createObjectURL(new Blob([toCsv(header, body)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${table.name.toLowerCase()}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    let to: string | null;
+    try {
+      to = await saveFile(new Blob([toCsv(header, body)], { type: 'text/csv;charset=utf-8' }), `${table.name.toLowerCase()}.csv`);
+    } catch (e) {
+      sfx('nope');
+      toast(e instanceof Error ? e.message : String(e), { kind: 'error' });
+      return;
+    }
+    if (!to) return;
     sfx('pop');
-    toast(`Wrote ${body.length.toLocaleString()} ${body.length === 1 ? k.one.toLowerCase() : k.many.toLowerCase()} to ${a.download}`);
+    toast(`Wrote ${body.length.toLocaleString()} ${body.length === 1 ? k.one.toLowerCase() : k.many.toLowerCase()} to ${to}`);
   }
 
   let finding = $state('');

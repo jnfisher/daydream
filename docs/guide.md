@@ -12,6 +12,20 @@ Release builds for Linux (x86_64 and aarch64), macOS (universal) and Windows are
 tag `vX.Y.Z` that matches the version in `Cargo.toml` builds them
 (`.github/workflows/release.yml`).
 
+**The desktop app.** Each release also has installers: `Daydream-…-windows-setup.exe`,
+`Daydream-…-macos.dmg`, and for Linux an `.AppImage` and a `.deb`. The app is the same
+editor in a window of its own, with the server inside it (on a free port of this machine
+only): it opens the game you had open last or the **Worlds** page, where **Browse…** picks a
+game's folder, and exports go through a save dialog instead of the browser's downloads.
+Closing the window stops Daydream; while a publish is writing the game's files it asks
+first. Opening it again while it runs brings its window back. It takes
+`DAYDREAM_HOME` and `DAYDREAM_SILVERMERE_DATABASE` like `daydream serve`; for anything
+else (an access token, another address, `--search` folders) use the command line. The
+installers are not signed yet: on Windows choose **More info**, then **Run anyway**; on a
+Mac, after the first refusal, click **Open Anyway** in **System Settings → Privacy &
+Security**. Building it from source: `cargo run -p daydream-desktop` (Linux needs WebKitGTK:
+`libwebkit2gtk-4.1-dev`; see [development.md](development.md)).
+
 **First run, no terminal needed.** Unpack the download and double-click `daydream`
 (`daydream.exe` on Windows). A window opens that says Daydream is running and gives its
 address, and the editor opens in your browser at <http://127.0.0.1:7340/>, with the game

@@ -6,6 +6,7 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
+  import FolderSearch from '@lucide/svelte/icons/folder-search';
   import HardDrive from '@lucide/svelte/icons/hard-drive';
   import House from '@lucide/svelte/icons/house';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -14,6 +15,7 @@
   import Search from '@lucide/svelte/icons/search';
   import Server from '@lucide/svelte/icons/server';
   import Terminal from '@lucide/svelte/icons/terminal';
+  import { isDesktop, pickFolder } from '../desktop';
   import { games, how, KINDS, type Game, type Listing, type Looked, type Status } from '../games';
   import Mascot from './Mascot.svelte';
   import Sky from './Sky.svelte';
@@ -30,6 +32,22 @@
   let status = $state<Record<string, Status | 'checking'>>({});
   let folder = $state('');
   let database = $state('');
+  /** In the desktop app: a folder picker beside the typed folder. */
+  let desktop = $state(false);
+  void isDesktop().then((d) => (desktop = d));
+
+  /** Picks a game folder in the app's folder picker and opens it. */
+  async function browse() {
+    errors.folder = '';
+    try {
+      const picked = await pickFolder('Choose your game’s folder');
+      if (!picked) return;
+      folder = picked;
+      await open({ kind: 'folder', location: picked }, 'folder');
+    } catch (e) {
+      errors.folder = message(e);
+    }
+  }
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -110,7 +128,10 @@
   const lede = $derived.by(() => {
     if (!listing) return 'Looking for the games on this computer…';
     const n = found.length;
-    if (!n) return 'Daydream found no game yet. Open a folder below, or start Daydream with --search FOLDER to look somewhere else.';
+    if (!n)
+      return desktop
+        ? 'Daydream found no game yet. Choose your game’s folder below (where its WCC files are, such as C:\\WGSERV).'
+        : 'Daydream found no game yet. Open a folder below, or start Daydream with --search FOLDER to look somewhere else.';
     return `Daydream found ${n === 1 ? 'one game' : `${n} games`} on this computer. Open one to edit it: every game keeps its own working copy, so switching never loses an edit.`;
   });
 
@@ -207,6 +228,9 @@
           <label for="w-folder">Game folder</label>
           <div class="row">
             <input id="w-folder" type="text" bind:value={folder} placeholder="C:\WGSERV, or a folder of .db files" autocomplete="off" spellcheck="false" />
+            {#if desktop}
+              <button type="button" class="btn sticker" disabled={!!busy} onclick={() => void browse()}><FolderSearch size={15} />Browse…</button>
+            {/if}
             <button type="submit" class="btn sticker" disabled={!!busy || !folder.trim()}>
               {#if busy === 'folder'}<LoaderCircle size={14} class="spin" />Opening…{:else}<FolderOpen size={15} />Open{/if}
             </button>

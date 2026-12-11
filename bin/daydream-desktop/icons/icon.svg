@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- Daydream's app icon: Reverie (docs/images/reverie.svg) on a twilight tile. The PNG, ICO and ICNS beside it are made from this by make-icons.sh. -->
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a98bff"/><stop offset="1" stop-color="#ff7eb6"/></linearGradient></defs>
+<rect x="64" y="64" width="896" height="896" rx="200" fill="url(#sky)"/>
+<g transform="translate(152 152) scale(6)">
+
+<g stroke-linejoin="round">
+<path d="M42 31 C37 22 37 13 41 7 C48 11 54 18 56 27 Z" fill="#fff" stroke="#2E2650" stroke-width="3"/>
+<path d="M44 27 C41 21 41 16 42.5 12 C47 15 50.5 19 52 25 Z" fill="#FFB8D9"/>
+<path d="M56 30 L89 1.5 L72.5 27.5 Z" fill="#FFE08A" stroke="#2E2650" stroke-width="3"/>
+<path d="M61.6 25.4 L68.4 27.4 M66.6 20.2 L72.8 22.6 M71.6 15 L76.8 17.6 M76.6 9.8 L80.6 12" stroke="#2E2650" stroke-width="1.9" stroke-linecap="round"/>
+<path d="M52 24 C66 22 78 32 84 44 C88 52 96 58 100 66 C104 74 100 84 92 86 C84 88 76 86 70 82 C66 88 64 96 66 108 L34 108 C32 92 30 76 30 62 C30 40 38 26 52 24 Z" fill="#fff" stroke="#2E2650" stroke-width="3"/>
+<path d="M36 104 C35 92 34 80 35 68 C40 80 46 92 58 100 L60 104 Z" fill="#ECE7FF"/>
+<circle cx="29" cy="97" r="9.5" fill="#FFE08A" stroke="#2E2650" stroke-width="2.6"/>
+<circle cx="26" cy="81" r="11" fill="#8FE6C1" stroke="#2E2650" stroke-width="2.6"/>
+<circle cx="27.5" cy="64" r="11" fill="#8FD3FF" stroke="#2E2650" stroke-width="2.6"/>
+<circle cx="31.5" cy="47.5" r="11" fill="#C4AEFF" stroke="#2E2650" stroke-width="2.6"/>
+<circle cx="39.5" cy="33" r="10.5" fill="#FF9BCB" stroke="#2E2650" stroke-width="2.6"/>
+<circle cx="51" cy="30.5" r="7" fill="#FF9BCB" stroke="#2E2650" stroke-width="2.6"/>
+<path d="M70 49 Q76 55.5 82 49" fill="none" stroke="#2E2650" stroke-width="3" stroke-linecap="round"/><path d="M71.5 52.5 L68.5 55.5 M75.5 54.2 L74.6 58.2" stroke="#2E2650" stroke-width="2.2" stroke-linecap="round"/>
+<ellipse cx="81" cy="63.5" rx="6.2" ry="3.6" fill="#FF8FC4" opacity=".55"/><ellipse cx="94" cy="72.5" rx="1.7" ry="2.3" fill="#2E2650"/>
+<path d="M85.5 80 Q90 82.5 94.5 79" fill="none" stroke="#2E2650" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M99 8Q99 14 105 14Q99 14 99 20Q99 14 93 14Q99 14 99 8Z" fill="#fff" stroke="#2E2650" stroke-width="1.6"/><path d="M108 25Q108 29 112 29Q108 29 108 33Q108 29 104 29Q108 29 108 25Z" fill="#FFE08A" stroke="#2E2650" stroke-width="1.6"/>
+</g>
+</g>
+</svg>

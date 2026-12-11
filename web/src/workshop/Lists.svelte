@@ -7,6 +7,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import { saveFile } from '../desktop';
   import Download from '@lucide/svelte/icons/download';
   import MapIcon from '@lucide/svelte/icons/map';
   import { api, type ControlRoom, type GroupIndex, type ItemPlace, type LimitedItem, type NpcRoom, type Scan } from '../api';
@@ -101,7 +102,7 @@
     return `${count(groups.length, 'group and index', 'groups and indexes')} that monsters belong to.`;
   });
 
-  function download() {
+  async function download() {
     const [c, file] =
       id === 'limited'
         ? [csvOf.limited(foundLimited), 'limited-items.csv']
@@ -112,14 +113,17 @@
             : id === 'npcs'
               ? [csvOf.npcs(foundNpcs), 'npc-rooms.csv']
               : [csvOf.groups(foundGroups, groupName), 'monster-groups.csv'];
-    const url = URL.createObjectURL(new Blob([toCsv(c.header, c.rows)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    let to: string | null;
+    try {
+      to = await saveFile(new Blob([toCsv(c.header, c.rows)], { type: 'text/csv;charset=utf-8' }), file);
+    } catch (e) {
+      sfx('nope');
+      toast(e instanceof Error ? e.message : String(e), { kind: 'error' });
+      return;
+    }
+    if (!to) return;
     sfx('pop');
-    toast(`Wrote ${count(c.rows.length, 'row')} to ${file}.`);
+    toast(`Wrote ${count(c.rows.length, 'row')} to ${to}.`);
   }
 
   /** Opens the map coloured a way (the map keeps the choice). */

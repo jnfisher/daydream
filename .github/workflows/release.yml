@@ -101,8 +101,71 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # The desktop app (bin/daydream-desktop): an installer per system, built by Tauri's bundler.
+  # Unsigned for now, so Windows and macOS warn on first run (the README says what to click).
+  desktop:
+    name: desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, runner: windows-latest, args: "--bundles nsis" }
+          - { name: macos, runner: macos-latest, args: "--target universal-apple-darwin --bundles dmg" }
+          # the oldest Ubuntu GitHub runs, so the AppImage and .deb start on older systems too
+          - { name: linux, runner: ubuntu-22.04, args: "--bundles appimage,deb" }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain (rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          if [ "${{ matrix.name }}" = macos ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+          rustc --version
+      - name: WebKitGTK and the AppImage tools' libraries
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev patchelf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Version
+        id: v
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)-dryrun"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build the installer
+        working-directory: bin/daydream-desktop
+        run: npx --yes @tauri-apps/cli@2.13.0 build --ci ${{ matrix.args }}
+      - name: Collect it
+        run: |
+          set -euo pipefail
+          v="${{ steps.v.outputs.version }}"
+          mkdir -p out
+          case "${{ matrix.name }}" in
+            windows) cp target/release/bundle/nsis/*-setup.exe "out/Daydream-$v-windows-setup.exe" ;;
+            macos) cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/Daydream-$v-macos.dmg" ;;
+            linux)
+              cp target/release/bundle/appimage/*.AppImage "out/Daydream-$v-linux-x86_64.AppImage"
+              cp target/release/bundle/deb/*.deb "out/Daydream-$v-linux-amd64.deb" ;;
+          esac
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-desktop-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
   release:
-    needs: binaries
+    needs: [binaries, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -113,9 +176,10 @@ jobs:
       - name: SHA256SUMS
         working-directory: archives
         run: |
-          sha256sum daydream-* > SHA256SUMS
+          sha256sum daydream-* Daydream-* > SHA256SUMS
           cat SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 4
+          # four command-line archives and four desktop installers
+          test "$(wc -l < SHA256SUMS)" -eq 8
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
@@ -126,6 +190,10 @@ jobs:
         with:
           files: archives/*
           body: |
-            **Getting started:** download the file for your system (Windows: `x86_64-pc-windows-msvc.zip`; Mac: `universal-apple-darwin`; Linux: `x86_64` or `aarch64`), unpack it and double-click `daydream`. A window shows that Daydream is running and the editor opens in your browser at http://127.0.0.1:7340/. Keep the window open while you edit; close it to stop Daydream. Windows' "Windows protected your PC": choose **More info**, then **Run anyway**. Mac: Control-click `daydream` and choose **Open** the first time. More in the README.
+            **Getting started (the app):** download the installer for your computer and open it. Windows: `Daydream-…-windows-setup.exe`; Mac: `Daydream-…-macos.dmg` (drag Daydream to Applications); Linux: the `.AppImage` (make it executable) or the `.deb`. Daydream opens in its own window; close the window to stop it.
+
+            The installers are not signed yet, so the first time: on Windows, at "Windows protected your PC" choose **More info**, then **Run anyway**; on a Mac, open Daydream once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (or Control-click Daydream in Applications and choose **Open**).
+
+            **The command line** (for a server, a Raspberry Pi, or using Daydream from your phone): download the archive for your system (Windows: `x86_64-pc-windows-msvc.zip`; Mac: `universal-apple-darwin`; Linux: `x86_64` or `aarch64`), unpack it and run `daydream`; the editor opens in your browser at http://127.0.0.1:7340/. More in the README.
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
