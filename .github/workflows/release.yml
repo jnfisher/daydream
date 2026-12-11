@@ -102,7 +102,11 @@ jobs:
           if-no-files-found: error
 
   # The desktop app (bin/daydream-desktop): an installer per system, built by Tauri's bundler.
-  # Unsigned for now, so Windows and macOS warn on first run (the README says what to click).
+  # Not code-signed for now, so Windows and macOS warn on first run (the README says what to
+  # click). The updater's own signature is separate: with the TAURI_SIGNING_PRIVATE_KEY secret
+  # (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD, if the key has one) each update file gets a .sig
+  # that the app checks against the public key in tauri.conf.json, and the release job writes
+  # latest.json, which installed apps read to find the new version.
   desktop:
     name: desktop (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -112,7 +116,7 @@ jobs:
       matrix:
         include:
           - { name: windows, runner: windows-latest, args: "--bundles nsis" }
-          - { name: macos, runner: macos-latest, args: "--target universal-apple-darwin --bundles dmg" }
+          - { name: macos, runner: macos-latest, args: "--target universal-apple-darwin --bundles app,dmg" }
           # the oldest Ubuntu GitHub runs, so the AppImage and .deb start on older systems too
           - { name: linux, runner: ubuntu-22.04, args: "--bundles appimage,deb" }
     defaults:
@@ -144,18 +148,41 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Build the installer
         working-directory: bin/daydream-desktop
-        run: npx --yes @tauri-apps/cli@2.13.0 build --ci ${{ matrix.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if grep -q REPLACE_WITH_THE_UPDATER_PUBLIC_KEY tauri.conf.json; then
+            echo "::error::tauri.conf.json has no updater public key yet (plugins.updater.pubkey)"
+            exit 1
+          fi
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npx --yes @tauri-apps/cli@2.13.0 build --ci ${{ matrix.args }}
+          elif [ "${GITHUB_REF_TYPE}" = tag ]; then
+            echo "::error::no TAURI_SIGNING_PRIVATE_KEY secret: a release needs it, or installed apps cannot update to it"
+            exit 1
+          else
+            echo "::warning::no TAURI_SIGNING_PRIVATE_KEY secret: building without the update files"
+            npx --yes @tauri-apps/cli@2.13.0 build --ci ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
       - name: Collect it
         run: |
           set -euo pipefail
           v="${{ steps.v.outputs.version }}"
           mkdir -p out
+          # each file, and its update signature when there is one
+          put() { cp "$1" "out/$2"; if [ -f "$1.sig" ]; then cp "$1.sig" "out/$2.sig"; fi; }
           case "${{ matrix.name }}" in
-            windows) cp target/release/bundle/nsis/*-setup.exe "out/Daydream-$v-windows-setup.exe" ;;
-            macos) cp target/universal-apple-darwin/release/bundle/dmg/*.dmg "out/Daydream-$v-macos.dmg" ;;
+            windows) put target/release/bundle/nsis/*-setup.exe "Daydream-$v-windows-setup.exe" ;;
+            macos)
+              b=target/universal-apple-darwin/release/bundle
+              put $b/dmg/*.dmg "Daydream-$v-macos.dmg"
+              # what the updater installs on a Mac: the app itself, compressed
+              if [ -f $b/macos/Daydream.app.tar.gz ]; then put $b/macos/Daydream.app.tar.gz "Daydream-$v-macos.app.tar.gz"; fi ;;
             linux)
-              cp target/release/bundle/appimage/*.AppImage "out/Daydream-$v-linux-x86_64.AppImage"
-              cp target/release/bundle/deb/*.deb "out/Daydream-$v-linux-amd64.deb" ;;
+              put target/release/bundle/appimage/*.AppImage "Daydream-$v-linux-x86_64.AppImage"
+              put target/release/bundle/deb/*.deb "Daydream-$v-linux-amd64.deb" ;;
           esac
           ls -l out
       - uses: actions/upload-artifact@v4
@@ -173,13 +200,48 @@ jobs:
           path: archives
           pattern: archive-*
           merge-multiple: true
+      - name: latest.json (what installed apps read to find this version)
+        working-directory: archives
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sigs=(Daydream-*.sig)
+          if [ ${#sigs[@]} -eq 0 ]; then echo "no update signatures (no signing key): no latest.json"; exit 0; fi
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then v="${GITHUB_REF_NAME#v}"; tag="$GITHUB_REF_NAME"
+          else v="$(ls Daydream-*-windows-setup.exe | sed 's/^Daydream-\(.*\)-windows-setup.exe$/\1/')"; tag="v$v"; fi
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag"
+          # the updater looks for {os}-{arch}-{how it was installed}, then {os}-{arch}
+          entry() { jq -n --arg url "$base/$1" --rawfile sig "$1.sig" '{url: $url, signature: ($sig | rtrimstr("\n"))}'; }
+          platforms='{}'
+          add() { if [ -f "$2.sig" ]; then platforms=$(jq --arg k "$1" --argjson e "$(entry "$2")" '. + {($k): $e}' <<<"$platforms"); fi; }
+          add windows-x86_64-nsis "Daydream-$v-windows-setup.exe"
+          add windows-x86_64 "Daydream-$v-windows-setup.exe"
+          for arch in aarch64 x86_64; do
+            add "darwin-$arch-app" "Daydream-$v-macos.app.tar.gz"
+            add "darwin-$arch" "Daydream-$v-macos.app.tar.gz"
+          done
+          add linux-x86_64-appimage "Daydream-$v-linux-x86_64.AppImage"
+          add linux-x86_64 "Daydream-$v-linux-x86_64.AppImage"
+          add linux-x86_64-deb "Daydream-$v-linux-amd64.deb"
+          jq -n --arg v "$v" --arg notes "Daydream $v: see https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson p "$platforms" \
+            '{version: $v, notes: $notes, pub_date: $date, platforms: $p}' > latest.json
+          cat latest.json
+          for k in windows-x86_64 darwin-aarch64 darwin-x86_64 linux-x86_64; do
+            jq -e --arg k "$k" '.platforms[$k]' latest.json > /dev/null || { echo "::error::latest.json has no $k"; exit 1; }
+          done
       - name: SHA256SUMS
         working-directory: archives
         run: |
+          set -euo pipefail
           sha256sum daydream-* Daydream-* > SHA256SUMS
           cat SHA256SUMS
-          # four command-line archives and four desktop installers
-          test "$(wc -l < SHA256SUMS)" -eq 8
+          # four command-line archives and four desktop installers, at least
+          for f in daydream-*-x86_64-unknown-linux-musl.tar.gz daydream-*-aarch64-unknown-linux-musl.tar.gz \
+                   daydream-*-universal-apple-darwin.tar.gz daydream-*-x86_64-pc-windows-msvc.zip \
+                   Daydream-*-windows-setup.exe Daydream-*-macos.dmg Daydream-*-linux-x86_64.AppImage Daydream-*-linux-amd64.deb; do
+            ls $f > /dev/null
+          done
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:

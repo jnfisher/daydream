@@ -27,7 +27,8 @@ serde_json.workspace = true
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-single-instance = "2.5.5"
-tokio.workspace = true
+tauri-plugin-updater = "2.14.1"
+tokio = { workspace = true, features = ["time", "sync"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 ureq.workspace = true

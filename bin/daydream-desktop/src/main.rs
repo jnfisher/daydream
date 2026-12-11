@@ -11,6 +11,11 @@
 //!   (`daydream_server::desktop`), in place of typed paths and the browser's downloads.
 //! - **No closing mid-publish.** While a publish is writing the game's files, closing the
 //!   window asks first.
+//! - **Updates.** A few seconds after it starts, the app asks GitHub Releases for a newer
+//!   version (`latest.json`, which the release workflow publishes with signed installers). If
+//!   there is one, it asks whether to install it now; yes downloads it, checks its signature
+//!   against the key in `tauri.conf.json`, installs it and starts the new version. Not while a
+//!   publish runs: then it asks at the next start.
 //!
 //! The command line `daydream` is unchanged and still the way to run Daydream on a server,
 //! a Raspberry Pi or for a phone.
@@ -26,6 +31,7 @@ use anyhow::Context;
 use daydream_server::desktop::{Desktop, Dialogs};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 /// The main window's label.
 const MAIN: &str = "main";
@@ -57,6 +63,7 @@ fn run() -> anyhow::Result<()> {
             show(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             start_server(listener, addr, handle.clone())?;
@@ -66,6 +73,14 @@ fn run() -> anyhow::Result<()> {
                 .min_inner_size(720.0, 480.0)
                 .center()
                 .build()?;
+            let updates = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                // after the page has loaded, so the question comes over the editor
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                if let Err(e) = offer_update(updates, addr).await {
+                    tracing::warn!("checking for an update: {e:#}");
+                }
+            });
             window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event
                     && publishing(addr)
@@ -126,6 +141,93 @@ fn start_server(
             });
         })?;
     Ok(())
+}
+
+/// Asks GitHub Releases for a newer Daydream and, if the person says yes, installs it and
+/// starts it. Quiet when there is none, or when the check cannot reach GitHub.
+async fn offer_update(app: AppHandle, addr: SocketAddr) -> anyhow::Result<()> {
+    let current = app.package_info().version.to_string();
+    let Some(update) = app.updater()?.check().await? else {
+        tracing::info!("Daydream {current} is the newest");
+        return Ok(());
+    };
+    if tauri::async_runtime::spawn_blocking(move || publishing(addr)).await? {
+        tracing::info!(
+            "Daydream {} is out; asking at the next start, after this publish",
+            update.version
+        );
+        return Ok(());
+    }
+    let notes = update
+        .body
+        .as_deref()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(|b| format!("\n\nWhat's new:\n{}", first_lines(b, 12)))
+        .unwrap_or_default();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .message(format!(
+            "Daydream {} is out (you have {current}). Install it now? Daydream restarts when \
+             it is done; your worlds and changes are kept.{notes}",
+            update.version,
+        ))
+        .title("A new Daydream")
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Update now".into(),
+            "Later".into(),
+        ))
+        .show(move |yes| {
+            let _ = tx.send(yes);
+        });
+    if !rx.await.unwrap_or(false) {
+        return Ok(());
+    }
+    let window = app.get_webview_window(MAIN);
+    let mut got = 0usize;
+    let result = update
+        .download_and_install(
+            |chunk, total| {
+                got += chunk;
+                if let (Some(w), Some(total)) = (&window, total.filter(|t| *t > 0)) {
+                    let pct = (got as u64 * 100 / total).min(100);
+                    let _ = w.set_title(&format!("Daydream: downloading the update, {pct}%"));
+                }
+            },
+            || {
+                if let Some(w) = &window {
+                    let _ = w.set_title("Daydream: installing the update…");
+                }
+            },
+        )
+        .await;
+    if let Err(e) = result {
+        if let Some(w) = app.get_webview_window(MAIN) {
+            let _ = w.set_title("Daydream");
+        }
+        app.dialog()
+            .message(format!(
+                "The update could not be installed: {e}. Daydream carries on as it is; you can \
+                 also download the new version from its releases page."
+            ))
+            .title("Update failed")
+            .kind(MessageDialogKind::Error)
+            .show(|_| {});
+        return Ok(());
+    }
+    // Windows has quit already, for its installer; macOS and Linux start the new version
+    app.restart();
+}
+
+/// The first `n` lines of `text`, with `…` when there were more.
+fn first_lines(text: &str, n: usize) -> String {
+    let mut lines = text.lines();
+    let mut out: Vec<&str> = lines.by_ref().take(n).collect();
+    if lines.next().is_some() {
+        out.push("…");
+    }
+    out.join("\n")
 }
 
 /// Brings the main window forward.

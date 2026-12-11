@@ -19,7 +19,12 @@ editor in a window of its own, with the server inside it (on a free port of this
 only): it opens the game you had open last or the **Worlds** page, where **Browse…** picks a
 game's folder, and exports go through a save dialog instead of the browser's downloads.
 Closing the window stops Daydream; while a publish is writing the game's files it asks
-first. Opening it again while it runs brings its window back. It takes
+first. Opening it again while it runs brings its window back. A few seconds after it starts it
+checks GitHub Releases for a newer version and, if there is one, offers to install it
+(**Update now**, or **Later** to be asked at the next start); the update is checked against
+Daydream's signing key before it is installed, and never starts mid-publish. On Linux the
+AppImage updates itself in place, and a `.deb` install asks for your password to install
+the new package. It takes
 `DAYDREAM_HOME` and `DAYDREAM_SILVERMERE_DATABASE` like `daydream serve`; for anything
 else (an access token, another address, `--search` folders) use the command line. The
 installers are not signed yet: on Windows choose **More info**, then **Run anyway**; on a

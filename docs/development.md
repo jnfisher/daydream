@@ -36,7 +36,23 @@ On Linux it needs WebKitGTK and GTK's development files (Debian and Ubuntu:
 --workspace`; Windows uses WebView2 (part of Windows 10 and 11) and macOS its own WebKit.
 The installers come from Tauri's bundler, `npx @tauri-apps/cli@2 build` in
 `bin/daydream-desktop`; the release workflow builds them on Windows, macOS and Linux runners.
-They are unsigned for now.
+They are not code-signed for now (Windows and macOS warn on first run).
+
+**Updates.** The app's updater (`tauri-plugin-updater`) reads
+`releases/latest/download/latest.json` and installs only files signed with the updater key:
+its public half is `plugins.updater.pubkey` in `tauri.conf.json`, its private half the
+repository secret `TAURI_SIGNING_PRIVATE_KEY` (with `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if
+it has a password). The release workflow signs the Windows installer, the macOS
+`.app.tar.gz`, the AppImage and the `.deb` with it and writes `latest.json`; a tag without the
+secret fails, a dry run without it skips the update files. To make a key (once; keep the
+private half safe, since losing it means installed apps cannot update again):
+
+```sh
+npx @tauri-apps/cli@2 signer generate -w ~/.tauri/daydream.key
+```
+
+`requireSignedVersion` is on, so a release must be signed by this CLI version or newer (the
+signature records the version it is for).
 
 The page in the window is the server's own, so the web UI does not know about Tauri: it
 asks `/api/health` whether it is in the app (`desktop: true`) and then uses
