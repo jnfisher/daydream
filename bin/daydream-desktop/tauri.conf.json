@@ -41,7 +41,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERGQTlDQzMzNjk0ODNBRDcKUldUWE9raHBNOHlwMzJMVXQ2bmp2Vkg0WC9ydC9lNmcrMGNVTXpjZjJrZit2eTdBb0FTdzdRbnkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFERjFFNDZBOThFNUQ4NjkKUldScDJPV1lhdVR4SFZ0YU45SGZ6KzVGdWlEM3FCQkRCSkxKdmFJQ01WTXRLTUJKaFVNMkVMSlMK",
       "endpoints": [
         "https://github.com/jnfisher/daydream/releases/latest/download/latest.json"
       ],
