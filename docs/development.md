@@ -84,3 +84,20 @@ the stock world ([e2e/README.md](../e2e/README.md)); CI runs a smoke set on each
 cd e2e && npm ci && npx playwright install chromium && npm test
 ```
 
+
+## The docs site
+
+`docs/` is also a VitePress site, published to <https://jnfisher.github.io/daydream/> by
+`.github/workflows/docs.yml` on every push to main that touches it (pull requests only build
+it, so a broken link fails there). The pages stay plain Markdown, so they read the same on
+GitHub and in a release's `docs/` folder. Notes for whoever works on Daydream itself
+(approach.md, dat-writer.md and the like) are left out of the site in
+`docs/.vitepress/config.mts`, which also holds the sidebar.
+
+```sh
+cd docs && npm ci && npm run dev    # the site at http://localhost:5173/daydream/, live
+```
+
+The how-to guides (`docs/how-to/`) show a picture for each step, taken by the specs in
+`e2e/guides/` (see e2e/README.md) and again weekly by `.github/workflows/docs-screens.yml`.
+A new guide is a Markdown page, its spec, and a line in the sidebar and in `how-to/index.md`.

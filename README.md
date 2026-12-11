@@ -24,6 +24,7 @@
   🏰 <a href="#-which-games">Which games</a> &nbsp;·&nbsp;
   🗺️ <a href="#-a-little-tour">A little tour</a> &nbsp;·&nbsp;
   🦄 <a href="#-meet-reverie">Meet Reverie</a> &nbsp;·&nbsp;
+  🪄 <a href="https://jnfisher.github.io/daydream/">Step-by-step guides</a> &nbsp;·&nbsp;
   📖 <a href="docs/guide.md">The full guide</a>
 </p>
 
@@ -196,7 +197,9 @@ The whole editor fits on a phone.
 
 There's plenty more: build tools and stamps, levels for towers and dungeons, map notes, a
 monster's attacks rolled round by round, spelling and price checks, a Players place for users,
-gangs and bank books, and Ctrl+K to find anything. It's all in **[the guide](docs/guide.md)**.
+gangs and bank books, and Ctrl+K to find anything. It's all in **[the guide](docs/guide.md)**, and the
+**[step-by-step guides](https://jnfisher.github.io/daydream/how-to/)** walk through the common jobs
+with a picture for every step.
 
 ## 🦄 Meet Reverie
 

@@ -5,4 +5,7 @@
 *.db-shm
 .DS_Store
 /web/node_modules
+/docs/node_modules
+/docs/.vitepress/cache
+/docs/.vitepress/dist
 /bin/daydream-desktop/gen/

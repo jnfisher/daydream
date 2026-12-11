@@ -2,7 +2,8 @@
 
 Everything Daydream does, in detail: how to start it, find and open a game, publish, find
 your way around, and reach it from elsewhere. The [README](../README.md) is the short tour;
-building and testing Daydream itself is in [development.md](development.md).
+building and testing Daydream itself is in [development.md](development.md). New to Daydream?
+The [how-to guides](how-to/index.md) walk through the common jobs step by step, with pictures.
 
 ## Starting Daydream
 
