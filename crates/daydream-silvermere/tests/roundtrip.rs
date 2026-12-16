@@ -667,7 +667,7 @@ async fn a_running_silvermere_is_left_alone() {
     }
 }
 
-/// A database a newer silvermere migrated, or one that is not silvermere's, is refused.
+/// A database that is not silvermere's is refused.
 #[tokio::test]
 async fn unknown_schemas_are_refused() {
     for pg in backends() {
@@ -684,22 +684,139 @@ async fn unknown_schemas_are_refused() {
             matches!(e, Error::Schema { .. } | Error::NoDatabase(_)),
             "{e}"
         );
+    }
+}
+
+/// Runs `sql` (statements split on `;`) on the database at `url`, as a newer silvermere's
+/// migration would, and records `version` as applied.
+async fn migrate_as_newer(url: &str, pg: bool, version: i64, sql: &str) {
+    sqlx::any::install_default_drivers();
+    let pool = sqlx::AnyPool::connect(url).await.unwrap();
+    for stmt in sql.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        sqlx::query(sqlx::AssertSqlSafe(stmt.to_string()))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let checksum = if pg { "'\\x00'::bytea" } else { "x'00'" };
+    let success = if pg { "TRUE" } else { "1" };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, \
+         execution_time) VALUES ({version}, 'newer', {success}, {checksum}, 0)"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+}
+
+/// silvermere 1.2.0's migrations 4 and 5 (MajorMUD Plus tables) are known: its database
+/// opens with nothing to say.
+#[tokio::test]
+async fn silvermere_1_2_0_databases_open() {
+    for pg in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        random_realm(dir.path(), LayoutSet::Dos, 2, 1);
+        let realm = Realm::open(dir.path()).unwrap();
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
         export(&realm, &url, &ExportOptions::default())
             .await
             .unwrap();
-        sqlx::any::install_default_drivers();
-        let pool = sqlx::AnyPool::connect(&url).await.unwrap();
-        let checksum = if pg { "'\\x00'::bytea" } else { "x'00'" };
-        let success = if pg { "TRUE" } else { "1" };
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO _sqlx_migrations (version, description, success, checksum, \
-             execution_time) VALUES (99, 'future', {success}, {checksum}, 0)"
-        )))
-        .execute(&pool)
-        .await
-        .unwrap();
-        pool.close().await;
-        let e = export(&realm, &url, &ExportOptions::default())
+        let (int, boolean) = if pg {
+            ("BIGINT", "BOOLEAN NOT NULL DEFAULT FALSE")
+        } else {
+            ("INTEGER", "INTEGER NOT NULL DEFAULT 0")
+        };
+        migrate_as_newer(
+            &url,
+            pg,
+            4,
+            &format!(
+                "CREATE TABLE character_descriptions (account_id {int} PRIMARY KEY \
+                 REFERENCES accounts (id) ON DELETE CASCADE, text TEXT NOT NULL, \
+                 approved {boolean}, updated {int} NOT NULL)"
+            ),
+        )
+        .await;
+        migrate_as_newer(
+            &url,
+            pg,
+            5,
+            "CREATE TABLE character_registries (firstname TEXT NOT NULL, age INTEGER NOT NULL \
+             DEFAULT 0, updated BIGINT NOT NULL)",
+        )
+        .await;
+        assert_eq!(info(&url).await.unwrap().note, None);
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        import(&realm, &url, &ImportOptions::default())
+            .await
+            .unwrap();
+    }
+}
+
+/// A database a newer silvermere than Daydream knows migrated opens, with a note, while the
+/// tables Daydream uses are as it knows them; a column it does not know of that every insert
+/// must give stops writes, and a column it uses that is gone stops everything.
+#[tokio::test]
+async fn newer_schemas_open_when_they_fit() {
+    for pg in backends() {
+        let dir = tempfile::tempdir().unwrap();
+        random_realm(dir.path(), LayoutSet::Dos, 2, 1);
+        let realm = Realm::open(dir.path()).unwrap();
+        let url_db = database(pg).await;
+        let url = url_db.url.clone();
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        // a new table of its own, and a column with a default on one of Daydream's
+        migrate_as_newer(
+            &url,
+            pg,
+            98,
+            "CREATE TABLE future_things (id INTEGER PRIMARY KEY, what TEXT NOT NULL); \
+             ALTER TABLE rooms ADD COLUMN future INTEGER NOT NULL DEFAULT 0",
+        )
+        .await;
+        let note = info(&url).await.unwrap().note.expect("a note");
+        assert!(note.contains("migration 98"), "{note}");
+        export(&realm, &url, &ExportOptions::default())
+            .await
+            .unwrap();
+        import(&realm, &url, &ImportOptions::default())
+            .await
+            .unwrap();
+        if pg {
+            // a column every insert must give: read, not written
+            migrate_as_newer(
+                &url,
+                pg,
+                99,
+                "ALTER TABLE rooms ADD COLUMN needed INTEGER NOT NULL DEFAULT 0; \
+                 ALTER TABLE rooms ALTER COLUMN needed DROP DEFAULT",
+            )
+            .await;
+            import(&realm, &url, &ImportOptions::default())
+                .await
+                .unwrap();
+            let e = export(&realm, &url, &ExportOptions::default())
+                .await
+                .unwrap_err();
+            assert!(e.to_string().contains("rooms.needed"), "{e}");
+        }
+        // a column Daydream uses, renamed away
+        migrate_as_newer(
+            &url,
+            pg,
+            100,
+            "ALTER TABLE rooms RENAME COLUMN name TO title",
+        )
+        .await;
+        let e = info(&url).await.unwrap_err();
+        assert!(e.to_string().contains("rooms.name"), "{e}");
+        let e = import(&realm, &url, &ImportOptions::default())
             .await
             .unwrap_err();
         assert!(e.to_string().contains("newer silvermere"), "{e}");

@@ -48,6 +48,8 @@ export interface Status {
   by?: string | null;
   elsewhere: string[];
   error?: string;
+  /** Said when the game can be opened but something about it is worth knowing. */
+  note?: string | null;
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {

@@ -582,8 +582,18 @@ fn status_of(source: &Source) -> Value {
                     "by": info.running,
                     "elsewhere": [],
                     "tables": info.tables,
+                    "note": info.note,
                 }),
-                Err(e) => json!({ "running": null, "error": e.to_string(), "elsewhere": [] }),
+                // the writer lock says whether it runs even when its database cannot be read
+                Err(e) => match daydream_silvermere::block_on(daydream_silvermere::running(url)) {
+                    Ok(by) => json!({
+                        "running": by.is_some(),
+                        "by": by,
+                        "error": e.to_string(),
+                        "elsewhere": [],
+                    }),
+                    Err(_) => json!({ "running": null, "error": e.to_string(), "elsewhere": [] }),
+                },
             }
         }
     }

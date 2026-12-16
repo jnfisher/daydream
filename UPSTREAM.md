@@ -14,7 +14,7 @@ hand. When you fix a bug in copied code, check whether the upstream copy has it 
 | `crates/daydream-wcc/src/{dos_time,json,zip}.rs` | same names in `silvermere-import/src/` | None. |
 | `crates/daydream-wcc/src/stock.rs` | `silvermere-import/src/stock.rs` | The URL override is `DAYDREAM_STOCK_URL`; messages name `daydream`. |
 | `crates/daydream-wcc/tests/{btrieve_fixtures,decode_offsets,stock_vir}.rs`, `tests/fixtures/btrieve/` | `silvermere-import/tests/` | Adjusted for the renames and the `to_*` functions. |
-| `crates/daydream-silvermere/migrations/{sqlite,postgres}/` | `crates/silvermere-db/migrations/` | None. `0001` and `0002` are 0.1.18's; `0003_moderation.sql` (bans, mutes, IP bans, a closed realm: no world tables) is silvermere 1.0.1's, taken from the 1.0.1 release binary, which embeds each migration after its SHA-384 checksum, and checked against that checksum. The adapter refuses a database whose migrations are not these (or a prefix of them). |
+| `crates/daydream-silvermere/migrations/{sqlite,postgres}/` | `crates/silvermere-db/migrations/` | None. `0001` and `0002` are 0.1.18's; `0003_moderation.sql` (bans, mutes, IP bans, a closed realm: no world tables) is silvermere 1.0.1's, taken from the 1.0.1 release binary, which embeds each migration after its SHA-384 checksum, and checked against that checksum. silvermere 1.2.0's `0004` and `0005` (MajorMUD Plus character descriptions and registries) add tables of the game's own and touch no world table: they are not copied, only listed in `src/schema.rs` (`LATER`), so a database Daydream creates still suits older releases and silvermere adds them when it starts. A database with migrations Daydream does not know at all is compared table by table with these and opened, with a note, when every table and column Daydream uses is still there (read only when a new column must be given on every insert). |
 | `crates/daydream-silvermere/src/db/{dialect,guard,world_import}.rs`, `db/repo/` (rooms, items, monsters, spells, classes, races, shops, messages, text_blocks) | same names in `crates/silvermere-db/src/` | `silvermere_types` became `daydream_types` and `crate::` became `crate::db::`. Test modules left out. A new `DbError` stands in for silvermere-db's error type. |
 | `crates/daydream-silvermere/src/db/repo/characters.rs` | `crates/silvermere-db/src/repo/characters.rs` (1.0.8, on the same three migrations) | The same renames; test module left out. Daydream only reads it (`Characters::all`), to bring a silvermere game's players into its users. |
 | `crates/daydream-silvermere/src/db/pool.rs` | `crates/silvermere-db/src/pool.rs` | Trimmed to `Db`: no `TestDb`, and of the player tables only `characters`. |
@@ -33,7 +33,7 @@ New in Daydream: `daydream-wcc/src/tables.rs` (file stem to record type),
 silvermere adapter's own code (`daydream-silvermere/src/{lib,records,sync,raw}.rs`), which
 moves a realm's world through the copied repositories.
 
-When you move to a newer silvermere, copy its new migrations too, and check the copied
+When you move to a newer silvermere, copy its new migrations that change world tables (list the others in `schema::LATER` and bump `schema::KNOWN_RELEASE`), and check the copied
 repositories and `records.rs` against any column it added; CI serves the adapter's export
 with the release pinned by `SILVERMERE_VERSION` in `.github/workflows/ci.yml`.
 
