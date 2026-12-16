@@ -10,8 +10,10 @@
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Search from '@lucide/svelte/icons/search';
   import Sparkles from '@lucide/svelte/icons/sparkles';
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Undo2 from '@lucide/svelte/icons/undo-2';
+  import { GUIDE_URL, QUICK_START_URL } from '../guide';
   import ChangeRow from './ChangeRow.svelte';
   import { kindOf, TABLE_ORDER } from './kinds';
   import Mascot from './Mascot.svelte';
@@ -82,8 +84,10 @@
             <a class="btn lg primary" href="#/publish"><CloudUpload size={18} />{changes.length ? `Publish ${changes.length} change${changes.length === 1 ? '' : 's'}` : 'Publish'}</a>
             <a class="btn lg sticker" href="#/world"><MapIcon size={18} />Open the map</a>
             <button type="button" class="btn lg" onclick={() => (app.paletteOpen = true)}><Search size={18} />Find anything <span class="kbd hide-narrow">{mod} K</span></button>
+            <a class="btn lg" href={GUIDE_URL} target="_blank" rel="noopener" title="How-to guides with pictures (opens in your browser)"><BookOpen size={18} />Guide</a>
           {:else}
             <a class="btn lg primary" href="#/worlds"><FolderOpen size={18} />Pick a world</a>
+            <a class="btn lg" href={QUICK_START_URL} target="_blank" rel="noopener" title="Five minutes, with pictures (opens in your browser)"><BookOpen size={18} />Quick start guide</a>
           {/if}
         </div>
       </div>

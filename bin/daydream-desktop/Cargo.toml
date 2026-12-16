@@ -23,6 +23,7 @@ anyhow.workspace = true
 axum.workspace = true
 daydream-server.workspace = true
 daydream-store.workspace = true
+open = "5.4.5"
 serde_json.workspace = true
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-dialog = "2.9.0"

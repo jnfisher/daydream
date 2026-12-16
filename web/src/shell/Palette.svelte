@@ -8,6 +8,7 @@
   import { Command, Dialog } from 'bits-ui';
   import type { Component } from 'svelte';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import CloudUpload from '@lucide/svelte/icons/cloud-upload';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import PaletteIcon from '@lucide/svelte/icons/palette';
@@ -17,6 +18,7 @@
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import Wrench from '@lucide/svelte/icons/wrench';
   import type { Cell } from '../api';
+  import { openGuide } from '../guide';
   import { kindOf, TABLE_ORDER } from './kinds';
   import Mascot from './Mascot.svelte';
   import { PLACES } from './places';
@@ -118,6 +120,7 @@
     const r = app.history?.redo;
     if (r) list.push({ id: 'redo', label: `Redo: ${r.label}`, icon: Redo2, words: 'redo again', kbd: `${mod} ⇧ Z`, run: () => void redo() });
     list.push({ id: 'worlds', label: 'Open another world…', hint: 'Every game Daydream found on this computer', icon: FolderOpen, words: 'open world game switch picker', run: go('#/worlds') });
+    list.push({ id: 'guide', label: 'Open the guide', hint: 'How-to guides with pictures, in your browser', icon: BookOpen, words: 'guide guides help docs documentation how to howto manual quick start tutorial', run: () => openGuide() });
     for (const t of THEMES) {
       if (t.id !== prefs.theme) list.push({ id: `theme-${t.id}`, label: `Theme: ${t.name}`, hint: t.sub, icon: PaletteIcon, words: 'theme dark light mode night day colors colours look', run: () => setTheme(t.id) });
     }

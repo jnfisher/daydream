@@ -1,11 +1,16 @@
-<!-- The six places, down the left (along the bottom on a phone). -->
+<!--
+  The six places, down the left (along the bottom on a phone), and the guides at the foot of
+  the rail (on a phone, Home links them instead).
+-->
 <script lang="ts">
+  import BookOpen from '@lucide/svelte/icons/book-open';
   import House from '@lucide/svelte/icons/house';
   import Library from '@lucide/svelte/icons/library';
   import MapIcon from '@lucide/svelte/icons/map';
   import Users from '@lucide/svelte/icons/users';
   import Workflow from '@lucide/svelte/icons/workflow';
   import Wrench from '@lucide/svelte/icons/wrench';
+  import { GUIDE_URL } from '../guide';
   import { PLACES } from './places';
   import { app } from './state.svelte';
 
@@ -19,6 +24,9 @@
     <span class="tile"><Icon size={19} /></span>{p.label}
   </a>
 {/each}
+<a class="rail-item guide hide-narrow" href={GUIDE_URL} target="_blank" rel="noopener" title="Guide: how-to guides with pictures (opens in your browser)">
+  <span class="tile"><BookOpen size={19} /></span>Guide
+</a>
 
 <style>
   .rail-item {
@@ -30,6 +38,7 @@
     width: 40px; height: 32px; border-radius: 11px; display: grid; place-items: center;
     border: 1.5px solid transparent; transition: transform .2s var(--pop), background .15s;
   }
+  .guide { margin-top: auto; }
   .rail-item:hover { color: var(--ink); }
   .rail-item:hover .tile { background: var(--surface-2); transform: translateY(-1px); }
   .rail-item.on { color: var(--ink); }
