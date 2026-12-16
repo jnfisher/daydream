@@ -9,6 +9,8 @@
 //!   the app again while it runs brings its window forward instead of starting another.
 //! - **Native dialogs.** A folder picker for the Worlds page and a save dialog for exports
 //!   (`daydream_server::desktop`), in place of typed paths and the browser's downloads.
+//! - **Other sites open in the browser.** A link to anything but Daydream's own page (the
+//!   how-to guides, GitHub) opens in the system's browser, never inside the editor's window.
 //! - **No closing mid-publish.** While a publish is writing the game's files, closing the
 //!   window asks first.
 //! - **Updates.** A few seconds after it starts, the app asks GitHub Releases for a newer
@@ -67,7 +69,15 @@ fn run() -> anyhow::Result<()> {
         .setup(move |app| {
             let handle = app.handle().clone();
             start_server(listener, addr, handle.clone())?;
+            let home = url.clone();
             let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url))
+                // the editor stays on its own page; another site goes to the system's browser
+                .on_navigation(move |to| ours(&home, to) || !elsewhere(to))
+                // a new tab or window (target="_blank", window.open): the system's browser
+                .on_new_window(|to, _| {
+                    elsewhere(&to);
+                    tauri::webview::NewWindowResponse::Deny
+                })
                 .title("Daydream")
                 .inner_size(1360.0, 860.0)
                 .min_inner_size(720.0, 480.0)
@@ -228,6 +238,24 @@ fn first_lines(text: &str, n: usize) -> String {
         out.push("…");
     }
     out.join("\n")
+}
+
+/// Whether `to` is Daydream's own page: the server inside the app, or the webview's blank and
+/// inline pages.
+fn ours(home: &tauri::Url, to: &tauri::Url) -> bool {
+    !matches!(to.scheme(), "http" | "https") || to.origin() == home.origin()
+}
+
+/// Opens `to` in the system's browser if it is a web page (http or https), and says whether
+/// it is one. Anything else (a file, a custom scheme) is not opened.
+fn elsewhere(to: &tauri::Url) -> bool {
+    if !matches!(to.scheme(), "http" | "https") {
+        return false;
+    }
+    if let Err(e) = open::that_detached(to.as_str()) {
+        tracing::warn!("opening {to} in the browser: {e}");
+    }
+    true
 }
 
 /// Brings the main window forward.

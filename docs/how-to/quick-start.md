@@ -24,7 +24,8 @@ If your game isn't listed, type its folder (for example `C:\WGSERV`) under **Ope
 **Home** shows your game at a glance: what is waiting to publish, anything that looks wrong,
 and how many items, monsters and rooms there are. The left side has the six places: Home,
 World (the map), Library (every record), Story (quests and talk), Players and Workshop (the
-big tools).
+big tools). **Guide**, at the bottom of that strip, opens these guides in your browser; on a
+phone, search for "guide".
 
 ![Home, with the search box at the top outlined](images/quick-start-2-home.png)
 
