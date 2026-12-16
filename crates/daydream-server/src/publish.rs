@@ -1029,7 +1029,7 @@ fn wait_stopped(job: &Job, engine: &Engine) -> Result<(), Stop> {
     loop {
         let by = match engine {
             Engine::Silvermere { url } => {
-                daydream_silvermere::block_on(daydream_silvermere::info(url))?.running
+                daydream_silvermere::block_on(daydream_silvermere::running(url))?
             }
             _ => engine.game_dir().and_then(|dir| running::check(dir).by),
         };
@@ -1079,7 +1079,7 @@ fn how_long(secs: u64) -> String {
 /// it was running.
 fn stop_silvermere(job: &Job, url: &str, live: &Live, warn: &Warn) -> Result<bool, Stop> {
     let has_warn = job.has("warn");
-    let holder = daydream_silvermere::block_on(daydream_silvermere::info(url))?.running;
+    let holder = daydream_silvermere::block_on(daydream_silvermere::running(url))?;
     let Some(holder) = holder else {
         if has_warn {
             job.log("warn", "silvermere is not running: nobody to warn.");
@@ -1177,7 +1177,7 @@ fn wait_released(job: &Job, url: &str, pid: Option<u32>, asked: bool) -> Result<
     let started = Instant::now();
     let mut told = false;
     loop {
-        let holder = daydream_silvermere::block_on(daydream_silvermere::info(url))?.running;
+        let holder = daydream_silvermere::block_on(daydream_silvermere::running(url))?;
         let Some(holder) = holder else {
             job.step("stop", |s| s.cancel = false);
             job.log(

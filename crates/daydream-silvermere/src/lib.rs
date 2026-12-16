@@ -16,8 +16,9 @@
 //!   for an editor (`POST /v1/world-hold`), and that hold stands in for the guard while it
 //!   lasts; the caller takes it, writes, and has silvermere reload the world.
 //! - **The schema.** silvermere 1.0.1's migrations are copied here ([`db`]); an empty
-//!   database is given them, and a database with migrations Daydream does not know (a newer
-//!   silvermere) is refused rather than guessed at.
+//!   database is given them. Later releases' migrations that leave the world alone are
+//!   known too, and a database a still newer silvermere migrated is compared table by table
+//!   and worked with when the tables Daydream uses are unchanged ([`schema`]).
 //! - **The tables.** The world content: rooms, items, known monsters, spells, classes, races,
 //!   shops, messages, text blocks and actions, written as `silvermere import` writes them,
 //!   with their live state (room floors, shop stock, monster kills, items in play) kept or
@@ -38,6 +39,7 @@ mod actives;
 pub mod db;
 pub mod raw;
 pub mod records;
+pub mod schema;
 mod sync;
 
 use std::path::Path;
@@ -47,12 +49,12 @@ use daydream_types::records::LayoutSet;
 use daydream_wcc::tables::{Table, WORLDGROUP_FILES};
 use jiff::tz::TimeZone;
 use serde::Serialize;
-use sqlx::Row;
 
 pub use db::{Db, DbError, Dialect, redact_url};
 pub use sync::{State, TableReport};
 
 use db::{TryAcquire, WriterGuard};
+use schema::Use;
 use sync::{
     Actions, Classes, Ctx, Items, Messages, Monsters, Races, Rooms, Shops, Spells, TextBlocks,
     Users,
@@ -222,62 +224,16 @@ async fn open(url: &str, create: bool) -> Result<Opened> {
     })
 }
 
-/// The migrations Daydream knows.
-fn known_versions(dialect: Dialect) -> Vec<i64> {
-    dialect.migrator().iter().map(|m| m.version).collect()
+/// Checks the schema of `db` before a write (see [`schema`]): `create` gives an empty database silvermere's
+/// schema. One Daydream could read but not write is refused.
+async fn check_schema(db: &Db, shown: &str, create: bool) -> Result<Option<String>> {
+    let usage = if create { Use::Create } else { Use::Write };
+    Ok(schema::check(db, shown, usage).await?.note)
 }
 
-async fn check_schema(db: &Db, shown: &str, create: bool) -> Result<()> {
-    let schema = |reason: String| Error::Schema {
-        url: shown.to_string(),
-        reason,
-    };
-    let known = known_versions(db.dialect());
-    if !table_exists(db, "_sqlx_migrations").await? {
-        return if table_exists(db, "rooms").await? {
-            Err(schema(
-                "has a rooms table but no migrations: not a silvermere database".into(),
-            ))
-        } else if create {
-            db.migrate().await?;
-            Ok(())
-        } else {
-            Err(schema("no silvermere world here (no schema)".into()))
-        };
-    }
-    // the flag as a number: the Any driver cannot decode a SQLite BOOLEAN
-    let rows = sqlx::query(
-        "SELECT version, CAST(CASE WHEN success THEN 1 ELSE 0 END AS BIGINT) \
-         FROM _sqlx_migrations",
-    )
-    .fetch_all(&db.pool())
-    .await?;
-    let mut versions = Vec::new();
-    for r in rows {
-        let v: i64 = r.try_get(0)?;
-        let ok = r.try_get::<i64, _>(1)? != 0;
-        if !ok {
-            return Err(schema(format!(
-                "silvermere's migration {v} did not finish; run `silvermere migrate`"
-            )));
-        }
-        versions.push(v);
-    }
-    if let Some(v) = versions.iter().find(|v| !known.contains(v)) {
-        return Err(schema(format!(
-            "written by a newer silvermere (migration {v}); this Daydream knows \
-             silvermere 1.0.1's schema (migrations {known:?})"
-        )));
-    }
-    if versions.len() < known.len() {
-        if !create {
-            return Err(schema(
-                "silvermere's schema is not up to date; run `silvermere migrate`".into(),
-            ));
-        }
-        db.migrate().await?;
-    }
-    Ok(())
+/// [`check_schema`] for reading only.
+async fn check_schema_read(db: &Db, shown: &str) -> Result<Option<String>> {
+    Ok(schema::check(db, shown, Use::Read).await?.note)
 }
 
 /// Whether the database (on PostgreSQL, the current schema) has a table `name`.
@@ -424,7 +380,7 @@ pub async fn import(realm: &Realm, url: &str, opts: &ImportOptions) -> Result<Ve
     match WriterGuard::try_acquire(url).await? {
         TryAcquire::Taken(guard) => {
             let db = Db::connect(url).await?;
-            check_schema(&db, &shown, false).await?;
+            check_schema_read(&db, &shown).await?;
             let tables = import_tables(realm, &db, opts).await?;
             guard.release().await;
             Ok(tables)
@@ -437,7 +393,7 @@ pub async fn import(realm: &Realm, url: &str, opts: &ImportOptions) -> Result<Ve
             let copy = dir.path().join("silvermere.db");
             backup_sqlite(url, &copy).await?;
             let db = Db::connect(&database_url(&copy.display().to_string())).await?;
-            check_schema(&db, &shown, false).await?;
+            check_schema_read(&db, &shown).await?;
             import_tables(realm, &db, opts).await
         }
     }
@@ -485,6 +441,9 @@ pub struct Info {
     pub tables: Vec<(&'static str, i64)>,
     /// Whether it keeps the bytes of an export from Daydream.
     pub raw: bool,
+    /// Said when a newer silvermere than Daydream knows migrated it, though Daydream can
+    /// still work with it.
+    pub note: Option<String>,
 }
 
 /// Looks at silvermere's database at `url` without changing it. A running silvermere is
@@ -492,15 +451,9 @@ pub struct Info {
 pub async fn info(url: &str) -> Result<Info> {
     let shown = redact_url(url);
     check_sqlite_file(url, false)?;
-    let running = match WriterGuard::try_acquire(url).await? {
-        TryAcquire::Taken(g) => {
-            g.release().await;
-            None
-        }
-        TryAcquire::Held(holder) => Some(holder),
-    };
+    let running = running(url).await?;
     let db = Db::connect(url).await?;
-    check_schema(&db, &shown, false).await?;
+    let note = check_schema_read(&db, &shown).await?;
     let mut tables = Vec::new();
     for t in [
         "rooms",
@@ -526,6 +479,21 @@ pub async fn info(url: &str) -> Result<Info> {
         running,
         tables,
         raw,
+        note,
+    })
+}
+
+/// Whether silvermere is running on the database at `url`: the holder of its writer lock,
+/// if anything holds it. Unlike [`info`] it does not open the database, so it answers
+/// whatever silvermere's schema is.
+pub async fn running(url: &str) -> Result<Option<String>> {
+    check_sqlite_file(url, false)?;
+    Ok(match WriterGuard::try_acquire(url).await? {
+        TryAcquire::Taken(g) => {
+            g.release().await;
+            None
+        }
+        TryAcquire::Held(holder) => Some(holder),
     })
 }
 

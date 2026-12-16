@@ -118,6 +118,12 @@
     return { text: 'stopped', cls: '' };
   }
 
+  /** What a game's check had to say though it can be opened (a newer silvermere's schema). */
+  function noteOf(g: Game): string | null {
+    const s = status[g.id];
+    return s && s !== 'checking' ? (s.note ?? null) : null;
+  }
+
   const pulled = (g: Game) => {
     const t = g.copy ? Date.parse(g.copy.pulled) : NaN;
     return Number.isNaN(t) ? null : ago(t / 1000);
@@ -187,7 +193,8 @@
                 {#if g.copy}<span>Working copy read {pulled(g) ?? 'before'}.</span>{/if}
                 <code title={g.location}>{g.location}</code>
               </div>
-              {#if errors[g.id]}<p class="callout bad err">{errors[g.id]}</p>{/if}
+              {#if errors[g.id]}<p class="callout bad err">{errors[g.id]}</p>
+              {:else if noteOf(g)}<p class="callout warn err">{noteOf(g)}</p>{/if}
               {#if confirming === g.id}
                 <div class="confirm" role="group" aria-label="Read the game again">
                   <p>Replace the working copy with {p.name} as it is now? Edits not yet published are set aside beside it, as <code>.previous</code> (replacing an older one).</p>

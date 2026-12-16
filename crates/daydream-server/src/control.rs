@@ -1051,10 +1051,10 @@ impl Live {
     /// Looks at silvermere on `url`, with `settings`.
     pub fn look(url: &str, settings: &Settings) -> Self {
         let (running, error) = match again(
-            || daydream_silvermere::block_on(daydream_silvermere::info(url)),
+            || daydream_silvermere::block_on(daydream_silvermere::running(url)),
             |e| matches!(e, daydream_silvermere::Error::Db(_)),
         ) {
-            Ok(i) => (i.running, None),
+            Ok(r) => (r, None),
             Err(e) => (None, Some(e.to_string())),
         };
         let (base, admin_from) = admin_of(url, settings);
