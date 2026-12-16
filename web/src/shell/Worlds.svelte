@@ -161,7 +161,7 @@
         <div class="eyebrow">Worlds</div>
         <h1>Your worlds</h1>
         <p>{lede}</p>
-        <p class="new-here"><BookOpen size={15} /><span>New to Daydream? <a href={QUICK_START_URL} target="_blank" rel="noopener">Read the quick start guide</a>, five minutes with pictures.</span></p>
+        <div class="new-here"><BookOpen size={15} /><span>New to Daydream? <a href={QUICK_START_URL} target="_blank" rel="noopener">Read the quick start guide</a>, five minutes with pictures.</span></div>
       </div>
     </div>
   </section>
@@ -291,7 +291,7 @@
 <style>
   .worlds { padding: 18px clamp(12px, 2.5vw, 26px) 60px; display: flex; flex-direction: column; gap: 16px; max-width: 1240px; margin: 0 auto; }
   .hero { border-radius: 26px; border: var(--stroke) solid var(--outline); box-shadow: 0 5px 0 var(--shadow); padding: 22px clamp(16px, 3vw, 34px); }
-  .new-here { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-weight: 700; font-size: 13.5px; }
+  .new-here { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--ink-2); font-weight: 700; font-size: 13.5px; }
   .new-here :global(svg) { flex: none; }
   .in { position: relative; display: flex; align-items: center; gap: clamp(14px, 3vw, 24px); }
   .say { flex: 1 1 auto; min-width: 0; }
