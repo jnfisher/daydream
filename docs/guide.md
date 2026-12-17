@@ -520,9 +520,16 @@ Like NMR's export, `nmr-export` zeroes the running game's state (room cash and f
 shop stock, monster kills) unless given `--keep-runtime`. Writing the `.mdb` needs Windows
 because NMR's import seeks through the file's Jet indexes, which only Jet itself writes; NMR
 runs only on Windows, so the machine that imports the file can always write it. In the browser
-the import is the Workshop's **Nightmare Redux database** (`#/workshop/nmr`): drop the `.mdb`
+the import is the Workshop's **NMR database import** (`#/workshop/nmr`): drop the `.mdb`
 or JSON export on it, pick the tables (each whole or a run of numbers), and the preview counts
 what is new, changed and the same in each.
+
+The export is the Workshop's **NMR database export** (`#/workshop/backup`): a copy of every
+record of the world, unpublished edits included, to keep now and then as a backup, the way
+NMR's users keep an Export Records file. It downloads the `.mdb` on Windows (or JSON, which
+any machine writes), named for the world and the day. It keeps the running game's state unless
+told not to, so bringing the copy back through the import puts room cash, floor items, shop
+stock and kill timers back too.
 
 For MMUD Explorer, `mme-export` writes the `.mdb` MME reads, as NMR's Export to MMUD Explorer
 does: the same tables and values (checked against NMR's own export of the stock world), the
