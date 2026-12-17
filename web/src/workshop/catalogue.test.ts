@@ -21,6 +21,9 @@ test("NMR's tool names find the tool that does their work now", () => {
   assert.equal(first('export to mmud explorer'), 'mme');
   assert.equal(first('compile update file'), 'update');
   assert.equal(first('database deleter'), 'delete');
+  assert.equal(first('export records'), 'backup');
+  assert.equal(first('database importer'), 'nmr');
+  assert.equal(first('backup'), 'backup');
 });
 
 test('a search keeps the groups in order and leaves out the ones with nothing found', () => {

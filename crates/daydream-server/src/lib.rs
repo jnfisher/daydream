@@ -5,7 +5,7 @@
 //! editors work on NMR's tables through the routes in [`tables`], NMR's database tools are
 //! in [`tools`], its lists in [`reports`], the checks that read the wiring across the world in
 //! [`checks`], who shares a message and a record's own copy of one in [`messages`], its
-//! Export to MMUD Explorer in [`mme`], the realm
+//! Export to MMUD Explorer in [`mme`], its Database Export (a copy of the world) in [`nmr`], the realm
 //! in a silvermere database in [`silvermere`], choosing the game to work on in [`games`], the
 //! realm's unpublished changes in [`changes`], publishing them into the game in [`publish`],
 //! where the World map draws rooms moved by hand in [`pins`],
@@ -54,6 +54,7 @@ pub mod history;
 pub mod mcp;
 pub mod messages;
 pub mod mme;
+pub mod nmr;
 pub mod pins;
 pub mod publish;
 pub mod reports;
@@ -392,6 +393,7 @@ pub fn router_with(realm_dir: Option<&Path>, options: Options) -> Router {
         .route("/api/mme", get(mme::info))
         .route("/api/mme/export", post(mme::export))
         .route("/api/mme/write-mdb.ps1", get(mme::script))
+        .route("/api/nmr/export", post(nmr::export))
         .route(
             "/api/tools/merge-users",
             post(tools::merge_users).layer(DefaultBodyLimit::max(tools::MAX_UPLOAD)),

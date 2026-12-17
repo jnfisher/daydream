@@ -7,6 +7,7 @@
 <svelte:options css="injected" />
 
 <script lang="ts">
+  import ArchiveArrowDown from '@lucide/svelte/icons/archive-arrow-down';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
@@ -56,7 +57,7 @@
   const ICONS: Record<string, Component<{ size?: number }>> = {
     wand: WandSparkles, pulse: HeartPulse, sliders: SlidersHorizontal, percent: Percent, combine: Combine, crown: Crown,
     lasso: Lasso, scan: ScanSearch, tree: ListTree, layers: Layers, users: Users, workflow: Workflow, book: BookText,
-    swap: ArrowRightLeft, download: Download, database: Database, drive: HardDriveDownload, server: Server, file: FileText,
+    swap: ArrowRightLeft, download: Download, archive: ArchiveArrowDown, database: Database, drive: HardDriveDownload, server: Server, file: FileText,
     timer: Timer, store: Store, merge: Merge, refresh: RefreshCw, swords: Swords, calculator: Calculator, dashed: SquareDashed,
     scissors: Scissors, trash: Trash, hash: Hash, lock: Lock, coins: Coins,
   };
@@ -75,7 +76,7 @@
   // the Combat lab is a chunk of its own too
   let lab: Promise<typeof import('../lab')> | null = null;
   const loadLab = () => (lab ??= import('../lab'));
-  const TRANSFERS: Record<string, keyof Transfers> = { nmr: 'ImportNmr', merge: 'MergeUsers', wcc: 'WriteWcc', silvermere: 'Silvermere', mme: 'MmeExport' };
+  const TRANSFERS: Record<string, keyof Transfers> = { nmr: 'ImportNmr', backup: 'ExportNmr', merge: 'MergeUsers', wcc: 'WriteWcc', silvermere: 'Silvermere', mme: 'MmeExport' };
 
   let open = $state<{ group: Group; tool: Tool } | null>(null);
   /** What follows the tool in its link: the record Renumber starts on (`items/868`). */

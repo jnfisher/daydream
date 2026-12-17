@@ -36,7 +36,7 @@
   });
 
   const blocked = $derived.by(() => {
-    if (!file) return 'Pick the database export to bring in.';
+    if (!file) return 'Pick the database export (or backup) to bring in.';
     if (!picked.length) return 'Pick a table to bring in.';
     const bad = ranges.find(({ r }) => 'error' in r);
     return bad && 'error' in bad.r ? `${kindOf(bad.t).many}: ${bad.r.error}` : '';

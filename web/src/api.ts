@@ -781,6 +781,11 @@ export const api = {
   silvermereImport: (body: { database: string | null; keep_extra: boolean; users: boolean }, dryRun: boolean) =>
     call<{ dry_run: boolean; tables: SilvermereTable[]; step?: number | null }>('POST', '/api/silvermere/import', { ...body, dry_run: dryRun }, dryRun),
   mmeInfo: () => call<MmeInfo>('GET', '/api/mme'),
+  /** NMR's Database Export: each table's record count; the world is only read. */
+  nmrSummary: (keepRuntime: boolean) =>
+    call<{ tables: { name: string; rows: number }[] }>('POST', '/api/nmr/export', { keep_runtime: keepRuntime, format: 'summary' }, true),
+  /** NMR's Database Export as a file: the .mdb (with Jet), or its JSON, which the import reads too. */
+  nmrFile: (keepRuntime: boolean, format: 'mdb' | 'json') => fileOf('/api/nmr/export', { keep_runtime: keepRuntime, format }),
   /** The MME export's tables and how many rows each would hold; the world is only read. */
   mmeSummary: (options: MmeOptions) => call<{ tables: { name: string; rows: number }[] }>('POST', '/api/mme/export', { options, format: 'summary' }, true),
   /** The MME export as a file: the .mdb (with Jet), or the plan write-mdb.ps1 turns into one. */
