@@ -83,7 +83,9 @@ one per game; **Read again** (on the Worlds page, or **Read the game again** in 
 menu at the top) replaces one with the game as it is now, keeping the old copy beside it as
 `.previous`. A silvermere game's working copy brings its players into the users, and can be
 read again while silvermere runs on a SQLite file (Daydream reads a copy of it taken in one
-go; on PostgreSQL, stop it first). `daydream games` lists what the Worlds page would show.
+go; on PostgreSQL, stop it first). The Players page says when its players were read; for a
+silvermere game **Get the latest players** there reads only them again and leaves the world's
+edits as they are (an edited user takes the game's values; undo brings the edit back). `daydream games` lists what the Worlds page would show.
 
 **Stop the game to write into it, not to edit.** Edits go into the working copy while the
 game runs; only writing back into its world files needs it stopped (publishing through the

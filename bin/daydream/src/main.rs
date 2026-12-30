@@ -685,6 +685,7 @@ fn run(command: Command) -> anyhow::Result<()> {
                 dry_run,
                 legacy_tz: time_zone(&legacy_tz)?,
                 users,
+                world: true,
             };
             silvermere_import(&realm, &database, &opts)
         }

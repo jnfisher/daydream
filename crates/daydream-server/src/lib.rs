@@ -364,6 +364,7 @@ pub fn router_with(realm_dir: Option<&Path>, options: Options) -> Router {
         .route("/api/games", get(games::list))
         .route("/api/games/status", get(games::status))
         .route("/api/games/open", post(games::open))
+        .route("/api/games/players", post(games::read_players))
         .route("/api/silvermere", get(silvermere::configured))
         .route("/api/silvermere/info", post(silvermere::info))
         .route("/api/silvermere/export", post(silvermere::export))

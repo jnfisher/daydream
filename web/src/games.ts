@@ -11,6 +11,8 @@ export interface Current {
   live?: boolean;
   /** The world is worked on in a copy of the game's files, not in them. */
   copy?: boolean;
+  /** When the working copy's players were last read from the game (RFC 3339). */
+  players_read?: string | null;
   realm_dir: string;
 }
 
@@ -74,6 +76,8 @@ export const games = {
   list: (refresh = false) => call<Listing>('GET', `/api/games${refresh ? '?refresh=true' : ''}`),
   status: (id: string) => call<Status>('GET', `/api/games/status?id=${encodeURIComponent(id)}`),
   open: (body: Record<string, unknown>) => call<{ current: Current }>('POST', '/api/games/open', body),
+  /** Reads only the players again (the open silvermere game's), leaving the world's edits. */
+  readPlayers: () => call<{ players: number; added: number; changed: number; removed: number; current: Current }>('POST', '/api/games/players'),
 };
 
 export const KINDS: Record<Game['kind'], string> = {

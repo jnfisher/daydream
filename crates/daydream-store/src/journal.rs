@@ -280,6 +280,20 @@ pub fn forget(realm_dir: &Path, journal: &str, stem: &str, id: i64) -> Result<()
     .map_err(sql_err(&p))
 }
 
+/// Clears `journal` of every record of one file: its records are now what the game holds (they
+/// were just read from it again), so its changes count from here.
+pub fn forget_file(realm_dir: &Path, journal: &str, stem: &str) -> Result<(), StoreError> {
+    let Some((p, conn)) = existing(realm_dir)? else {
+        return Ok(());
+    };
+    conn.execute(
+        "DELETE FROM journal_t WHERE journal = ?1 AND stem = ?2",
+        params![journal, stem],
+    )
+    .map(drop)
+    .map_err(sql_err(&p))
+}
+
 /// Clears every journal: the realm as it is now is where its changes start (it was just read
 /// from its game, or made). The base is established ([`establish`]).
 pub fn reset(realm_dir: &Path) -> Result<(), StoreError> {
