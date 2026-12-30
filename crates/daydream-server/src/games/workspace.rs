@@ -27,6 +27,9 @@ pub struct Saved {
     pub label: String,
     /// When it was last read from the game (RFC 3339).
     pub pulled: String,
+    /// When its players alone were last read since (RFC 3339, silvermere's), if they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub players: Option<String>,
 }
 
 /// The game open last.
@@ -217,6 +220,7 @@ mod tests {
             source: source.clone(),
             label: "WGSERV (Worldgroup)".into(),
             pulled: "2026-11-23T00:00:00Z".into(),
+            players: None,
         };
         write_saved(&dir, &saved).unwrap();
         assert_eq!(read_saved(&dir), Some(saved));

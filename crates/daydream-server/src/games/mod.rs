@@ -33,6 +33,7 @@
 //! | `GET /api/games?refresh=` | `{current, games: [...], looked: [...], custom, workspace}`: the open game, those found (searched again with `refresh`) and where Daydream looked |
 //! | `GET /api/games/status?id=` | `{running, by, elsewhere}` for one game (`id=current`: the open one) |
 //! | `POST /api/games/open` | `{id}` or `{kind, location}`, and `refresh`: opens it; `{current}` |
+//! | `POST /api/games/players` | reads only the open silvermere game's players into its working copy; `{players, added, changed, removed, step, current}` |
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -529,15 +530,22 @@ pub(crate) fn list_games(s: &AppState, refresh: bool) -> Value {
 
 fn current_json(cur: &crate::Current) -> Value {
     match (&cur.realm_dir, &cur.game) {
-        (Some(dir), Some(g)) => json!({
-            "id": g.source.id(),
-            "kind": g.source.kind(),
-            "label": g.label,
-            "location": g.source.shown(),
-            "live": g.live,
-            "copy": g.copied_into(dir),
-            "realm_dir": dir,
-        }),
+        (Some(dir), Some(g)) => {
+            let copy = g.copied_into(dir);
+            let saved = copy.then(|| workspace::read_saved(dir)).flatten();
+            // when its players were read: with the whole game, or on their own since
+            let players = saved.map(|s| s.players.unwrap_or(s.pulled));
+            json!({
+                "id": g.source.id(),
+                "kind": g.source.kind(),
+                "label": g.label,
+                "location": g.source.shown(),
+                "live": g.live,
+                "copy": copy,
+                "players_read": players,
+                "realm_dir": dir,
+            })
+        }
         (Some(dir), None) => json!({ "realm_dir": dir }),
         _ => Value::Null,
     }
@@ -662,6 +670,56 @@ pub(crate) fn open_game(s: &AppState, body: OpenJson) -> Result<Value, ApiError>
     }
 }
 
+/// Reads the open silvermere game's players again, and nothing else, so the world's edits in
+/// the working copy stay (`POST /api/games/players`). It is a step of the history, so an
+/// edited user it replaced can be had back; the players read are not changes to publish.
+pub(crate) async fn read_players(State(s): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
+    blocking(move || {
+        let (writing, dir) = s.lock_write(false, "Read the players from silvermere")?;
+        // the game open under the lock: opening another waits for it
+        let cur = s.current();
+        let url = match &cur.game {
+            Some(g) if g.copied_into(&dir) => match &g.source {
+                Source::Silvermere { url } => Some(url.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+        .ok_or_else(|| {
+            bad("only a silvermere game's players can be read on their own: read the whole game again")
+        })?;
+        let realm = Realm::open(&dir)?;
+        let tables = daydream_silvermere::block_on(daydream_silvermere::import(
+            &realm,
+            &url,
+            &daydream_silvermere::ImportOptions {
+                users: true,
+                world: false,
+                ..Default::default()
+            },
+        ))?;
+        for f in realm.files_of(daydream_wcc::tables::Table::Users) {
+            daydream_store::journal::forget_file(&dir, daydream_store::journal::BASE, &f.stem)?;
+        }
+        drop(realm);
+        if let Some(mut saved) = workspace::read_saved(&dir) {
+            saved.players = Some(jiff::Timestamp::now().to_string());
+            workspace::write_saved(&dir, &saved).map_err(internal)?;
+        }
+        let step = writing.finish();
+        let t = tables.into_iter().next().unwrap_or_default();
+        Ok(Json(json!({
+            "players": t.inserted + t.updated + t.unchanged,
+            "added": t.inserted,
+            "changed": t.updated,
+            "removed": t.deleted,
+            "step": step,
+            "current": current_json(&cur),
+        })))
+    })
+    .await
+}
+
 /// The realm folder for `source`: its working copy (made, or made again when `refresh`), or
 /// a realm folder's own; `live`: a game runs on it ([`Found::live`]).
 pub fn prepare(
@@ -749,6 +807,7 @@ pub fn prepare(
         source: source.clone(),
         label: label.to_string(),
         pulled: jiff::Timestamp::now().to_string(),
+        players: None,
     };
     workspace::write_saved(scratch.path(), &saved).map_err(internal)?;
     let fresh = scratch.keep();

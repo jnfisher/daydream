@@ -138,6 +138,9 @@ pub struct ImportOptions {
     /// users are left as they are: an export never writes them, so a realm's own users
     /// would otherwise be deleted.
     pub users: bool,
+    /// Read the world's tables. Off, with `users` on, only the characters are read, and the
+    /// realm's world is left as it is.
+    pub world: bool,
 }
 
 impl Default for ImportOptions {
@@ -147,6 +150,7 @@ impl Default for ImportOptions {
             dry_run: false,
             legacy_tz: TimeZone::UTC,
             users: false,
+            world: true,
         }
     }
 }
@@ -412,16 +416,18 @@ async fn import_tables(realm: &Realm, db: &Db, opts: &ImportOptions) -> Result<V
             }
         };
     }
-    table!(Rooms);
-    table!(Items);
-    table!(Monsters);
-    table!(Spells);
-    table!(Classes);
-    table!(Races);
-    table!(Shops);
-    table!(Messages);
-    table!(TextBlocks);
-    table!(Actions);
+    if opts.world {
+        table!(Rooms);
+        table!(Items);
+        table!(Monsters);
+        table!(Spells);
+        table!(Classes);
+        table!(Races);
+        table!(Shops);
+        table!(Messages);
+        table!(TextBlocks);
+        table!(Actions);
+    }
     if opts.users {
         table!(Users);
     }

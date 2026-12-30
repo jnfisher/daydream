@@ -18,7 +18,7 @@
   import type { ListRow } from '../library/list';
   import { nameOf } from '../library/names.svelte';
   import Mascot from '../shell/Mascot.svelte';
-  import ReadAgain from '../shell/ReadAgain.svelte';
+  import PlayersRead from './PlayersRead.svelte';
   import { recordHref } from '../shell/routes';
   import Sky from '../shell/Sky.svelte';
   import { app } from '../shell/state.svelte';
@@ -106,8 +106,7 @@
         {#if reading && !rows.length}
           <p>Reading who plays…</p>
         {:else if !rows.length && app.current?.kind === 'silvermere' && app.current.copy}
-          <p>No players in this working copy. silvermere’s players come in when the game is read again, even while it runs.</p>
-          <div class="acts"><ReadAgain /></div>
+          <p>No players in this working copy yet.</p>
         {:else if !rows.length}
           <p>Nobody plays this world yet. Users appear here once the game has made them, or add one with New.</p>
         {:else}
@@ -120,6 +119,7 @@
             <a class="btn" href="#/users?grid">Every user in a grid</a>
           </div>
         {/if}
+        {#if !reading || rows.length}<PlayersRead />{/if}
       </div>
     </div>
   </section>

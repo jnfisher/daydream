@@ -1507,3 +1507,130 @@ fn url_escape(text: &str) -> String {
         })
         .collect()
 }
+
+/// Characters added to silvermere's database at `file`, each with its account.
+async fn add_characters(url: &str, file: &Path, who: &[(&str, &str, u16)]) {
+    use daydream_types::records::LayoutSet;
+    use daydream_wcc::decode::{LegacyClock, PlayerRecord, Record as _, to_character};
+    let db = daydream_silvermere::db::Db::connect(url).await.unwrap();
+    let raw = rusqlite::Connection::open(file).unwrap();
+    let blank = vec![0; PlayerRecord::layout(LayoutSet::Dos).len];
+    for (userid, first, level) in who {
+        let mut c = to_character(
+            &PlayerRecord::decode_as(&blank, LayoutSet::Dos).unwrap(),
+            &LegacyClock::new(jiff::tz::TimeZone::UTC, jiff::Timestamp::now()),
+        )
+        .unwrap();
+        c.userid = (*userid).into();
+        c.firstname = (*first).into();
+        c.level = *level;
+        raw.execute(
+            "INSERT INTO accounts (username, password_hash, created) \
+             VALUES (?1, '', '2026-01-01T00:00:00Z')",
+            [userid],
+        )
+        .unwrap();
+        db.characters()
+            .insert(daydream_types::ids::AccountId(raw.last_insert_rowid()), &c)
+            .await
+            .unwrap();
+    }
+    db.close().await;
+}
+
+/// Players who joined silvermere after its working copy was made come in on their own, with
+/// silvermere running, and the world's edits stay (issue 152).
+#[tokio::test]
+async fn silvermere_players_are_read_again_on_their_own() {
+    use daydream_silvermere::db::{TryAcquire, WriterGuard};
+    let vir = daydream_wcc::stock_files::vir_dir(None).unwrap_or_else(|e| {
+        panic!("the test needs the stock distribution and could not get it: {e}")
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("src");
+    daydream_store::realm::convert_dir(&vir, &src).unwrap();
+    let install = tmp.path().join("games").join("silvermere");
+    std::fs::create_dir_all(install.join("data")).unwrap();
+    std::fs::write(install.join("silvermere.toml"), "[database]\nurl = \"\"\n").unwrap();
+    let file = install.join("data/silvermere.db");
+    let url = daydream_silvermere::database_url(&file.display().to_string());
+    daydream_silvermere::export(
+        &daydream_store::Realm::open(&src).unwrap(),
+        &url,
+        &daydream_silvermere::ExportOptions::default(),
+    )
+    .await
+    .unwrap();
+    add_characters(&url, &file, &[("Sysop", "Sys", 75)]).await;
+
+    let app = daydream_server::router_with(
+        None,
+        Options {
+            games: Config {
+                workspace: Some(tmp.path().join("workspace")),
+                search: vec![tmp.path().join("games")],
+                default_search: false,
+                ..Config::default()
+            },
+            ..Options::default()
+        },
+    );
+    let ok = async |method: &str, path: &str, body: Option<Value>| {
+        let (status, body) = call(&app, method, path, body, None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        body
+    };
+    let users = async || {
+        ok("GET", "/api/tables/Users/rows", None).await["rows"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    let list = ok("GET", "/api/games", None).await;
+    let id = game(&list, "silvermere")["id"].clone();
+    let opened = ok("POST", "/api/games/open", Some(json!({"id": id}))).await;
+    assert!(opened["current"]["players_read"].is_string(), "{opened}");
+    assert_eq!(users().await, 1);
+
+    // an edit to the world waits, and players join
+    let copy = PathBuf::from(opened["current"]["realm_dir"].as_str().unwrap());
+    let edited = {
+        let mut db = WbtrvDb::open(&copy.join("WCCITEMS.db")).unwrap();
+        let (at, mut bytes) = db.records().unwrap().swap_remove(0);
+        bytes[40] ^= 1;
+        db.update(at, &bytes).unwrap();
+        (at, bytes)
+    };
+    let waiting = ok("GET", "/api/changes", None).await["changes"].clone();
+    assert_eq!(waiting.as_array().unwrap().len(), 1, "{waiting}");
+    add_characters(&url, &file, &[("Ada L", "Ada", 1), ("BOB", "Bob", 20)]).await;
+    ok("POST", "/api/games/open", Some(json!({"id": id}))).await;
+    assert_eq!(users().await, 1, "opening keeps the copy");
+
+    // read with silvermere running
+    let TryAcquire::Taken(held) = WriterGuard::try_acquire(&url).await.unwrap() else {
+        panic!("the guard is held");
+    };
+    let r = ok("POST", "/api/games/players", None).await;
+    assert_eq!(
+        (&r["players"], &r["added"], &r["changed"], &r["removed"]),
+        (&json!(3), &json!(2), &json!(0), &json!(0)),
+        "{r}"
+    );
+    assert_ne!(
+        r["current"]["players_read"], opened["current"]["players_read"],
+        "{r}"
+    );
+    assert_eq!(users().await, 3);
+    // the world's edit is still there and still the only change to publish
+    let kept = WbtrvDb::open_read_only(&copy.join("WCCITEMS.db"))
+        .unwrap()
+        .records()
+        .unwrap();
+    assert!(kept.contains(&edited));
+    assert_eq!(ok("GET", "/api/changes", None).await["changes"], waiting);
+    // a step like any other: undone, the players are as they were
+    ok("POST", "/api/undo", Some(json!({}))).await;
+    assert_eq!(users().await, 1);
+    held.release().await;
+}
